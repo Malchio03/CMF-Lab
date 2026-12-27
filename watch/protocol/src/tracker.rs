@@ -1,0 +1,146 @@
+//! What became of the commands the watch sent.
+//!
+//! `Api::send` returning 0 means a command is queued, not that the phone ran it. This type keeps the difference: a
+//! command is pending until its ACK arrives, and its outcome is unknown if the session ends first. Nothing here ever
+//! sends a command again ("Delivery rules" in `protocol/README.md`).
+
+use crate::{AckResult, Action};
+
+/// How many commands are remembered. The SDK's outgoing queue holds as many.
+pub const TRACKED_MAX: usize = 4;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Outcome {
+    /// Sent, no answer yet.
+    Pending,
+    /// The phone answered.
+    Confirmed(AckResult),
+    /// The session ended before an answer. The command may or may not have run.
+    Unknown,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Tracked {
+    pub id: u16,
+    pub action: Action,
+    pub outcome: Outcome,
+}
+
+#[derive(Default)]
+pub struct CommandTracker {
+    // Oldest first; empty places are at the end.
+    commands: [Option<Tracked>; TRACKED_MAX],
+}
+
+impl CommandTracker {
+    pub const fn new() -> Self {
+        CommandTracker { commands: [None; TRACKED_MAX] }
+    }
+
+    /// Remembers a command that was just queued, as pending. With no place left, the oldest one is forgotten.
+    pub fn sent(&mut self, _id: u16, _action: Action) {
+        todo!("exercise 1")
+    }
+
+    /// An ACK arrived. Returns whether it settled a pending command: an unknown id, a repeated ACK and an ACK for a
+    /// command whose outcome is already unknown change nothing.
+    pub fn acknowledged(&mut self, _id: u16, _result: AckResult) -> bool {
+        todo!("exercise 1")
+    }
+
+    /// The link dropped, or the phone opened another session. Pending commands will never be answered.
+    pub fn session_ended(&mut self) {
+        todo!("exercise 1")
+    }
+
+    pub fn outcome(&self, _id: u16) -> Option<Outcome> {
+        todo!("exercise 1")
+    }
+
+    /// The most recent command, for the line at the bottom of the screen.
+    pub fn latest(&self) -> Option<Tracked> {
+        todo!("exercise 1")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_sent_command_is_pending() {
+        let mut tracker = CommandTracker::new();
+        tracker.sent(1, Action::Next);
+        assert_eq!(tracker.outcome(1), Some(Outcome::Pending));
+        assert_eq!(tracker.outcome(2), None);
+    }
+
+    #[test]
+    fn an_ack_confirms_only_its_command() {
+        let mut tracker = CommandTracker::new();
+        tracker.sent(1, Action::Next);
+        tracker.sent(2, Action::Pause);
+        assert!(tracker.acknowledged(2, AckResult::NoPlayer));
+        assert_eq!(tracker.outcome(1), Some(Outcome::Pending));
+        assert_eq!(tracker.outcome(2), Some(Outcome::Confirmed(AckResult::NoPlayer)));
+    }
+
+    #[test]
+    fn an_ack_for_an_unknown_id_changes_nothing() {
+        let mut tracker = CommandTracker::new();
+        tracker.sent(1, Action::Next);
+        assert!(!tracker.acknowledged(9, AckResult::Done));
+        assert_eq!(tracker.outcome(1), Some(Outcome::Pending));
+        assert_eq!(tracker.outcome(9), None);
+    }
+
+    #[test]
+    fn a_repeated_ack_keeps_the_first_result() {
+        let mut tracker = CommandTracker::new();
+        tracker.sent(1, Action::Next);
+        assert!(tracker.acknowledged(1, AckResult::Done));
+        assert!(!tracker.acknowledged(1, AckResult::Failed));
+        assert_eq!(tracker.outcome(1), Some(Outcome::Confirmed(AckResult::Done)));
+    }
+
+    #[test]
+    fn the_end_of_a_session_makes_only_pending_commands_unknown() {
+        let mut tracker = CommandTracker::new();
+        tracker.sent(1, Action::Play);
+        tracker.sent(2, Action::Next);
+        tracker.acknowledged(1, AckResult::Done);
+        tracker.session_ended();
+        assert_eq!(tracker.outcome(1), Some(Outcome::Confirmed(AckResult::Done)));
+        assert_eq!(tracker.outcome(2), Some(Outcome::Unknown));
+    }
+
+    #[test]
+    fn a_late_ack_does_not_settle_an_unknown_command() {
+        let mut tracker = CommandTracker::new();
+        tracker.sent(1, Action::Next);
+        tracker.session_ended();
+        assert!(!tracker.acknowledged(1, AckResult::Done));
+        assert_eq!(tracker.outcome(1), Some(Outcome::Unknown));
+    }
+
+    #[test]
+    fn a_full_tracker_forgets_the_oldest_command() {
+        let mut tracker = CommandTracker::new();
+        for id in 1..=TRACKED_MAX as u16 + 1 {
+            tracker.sent(id, Action::Next);
+        }
+        assert_eq!(tracker.outcome(1), None);
+        assert_eq!(tracker.outcome(2), Some(Outcome::Pending));
+        assert_eq!(tracker.outcome(TRACKED_MAX as u16 + 1), Some(Outcome::Pending));
+    }
+
+    #[test]
+    fn the_latest_command_is_the_last_one_sent() {
+        let mut tracker = CommandTracker::new();
+        assert_eq!(tracker.latest(), None);
+        tracker.sent(1, Action::Play);
+        tracker.sent(2, Action::Next);
+        tracker.acknowledged(1, AckResult::Done);
+        assert_eq!(tracker.latest(), Some(Tracked { id: 2, action: Action::Next, outcome: Outcome::Pending }));
+    }
+}

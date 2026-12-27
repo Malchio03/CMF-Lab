@@ -5,9 +5,11 @@
 
 mod frame;
 mod message;
+mod tracker;
 
 pub use frame::Frame;
 pub use message::{AckResult, Action, DecodeError, Message, Playback, PlayerState};
+pub use tracker::{CommandTracker, Outcome, TRACKED_MAX, Tracked};
 
 /// Longest app message the SDK carries (`cmf_wp2_app::MSG_MAX`).
 pub const MAX_LEN: usize = 128;
