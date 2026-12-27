@@ -13,9 +13,10 @@ import android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
+import android.service.notification.StatusBarNotification
 import android.util.Log
+import dev.cmflab.core.MessagesFeature
 import dev.cmflab.core.MusicFeature
-import dev.cmflab.core.Topic
 import dev.cmflab.core.WatchSession
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -44,7 +45,9 @@ class WatchService : Service(), Transport.Listener, NotificationAccess.Observer 
     private lateinit var transport: Transport
     private var session: WatchSession? = null
     private var link = LinkState.CONNECTING
+    private lateinit var store: Store
     private lateinit var media: MediaSessions
+    private lateinit var conversations: Conversations
     private var hasAccess = false
 
     override fun onCreate() {
@@ -56,10 +59,11 @@ class WatchService : Service(), Transport.Listener, NotificationAccess.Observer 
         val thread = HandlerThread("watch").apply { start() }
         this.thread = thread
         handler = Handler(thread.looper)
-        val store = Store(this)
+        store = Store(this)
         val generation = store.generation
         session = store.pairing?.let { WatchSession(it, features()) { id -> store.remember(generation, id) } }
-        media = MediaSessions(this, handler) { changed(Topic.MUSIC) }
+        media = MediaSessions(this, handler, ::changed)
+        conversations = Conversations(this, ::changed)
         transport = createTransport(this, handler, store, this)
         startForeground(NOTIFICATION, notification(ConnectionStatus.CONNECTING), FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
         handler.post(transport::start)
@@ -101,12 +105,26 @@ class WatchService : Service(), Transport.Listener, NotificationAccess.Observer 
             if (hasAccess) media.stop()
             hasAccess = access != null
             if (hasAccess) media.start()
+            conversations.reset(access?.present().orEmpty())
         }
     }
 
-    private fun changed(topic: Topic) = session?.changed(topic)?.let(transport::send)
+    override fun onPosted(notification: StatusBarNotification) {
+        handler.post { conversations.posted(notification) }
+    }
 
-    private fun features() = listOf(MusicFeature { media.players })
+    override fun onRemoved(notification: StatusBarNotification) {
+        handler.post { conversations.removed(notification) }
+    }
+
+    private fun changed() {
+        session?.changed()?.let(transport::send)
+    }
+
+    private fun features() = listOf(
+        MusicFeature { media.players },
+        MessagesFeature(store::quickReplies) { if (store.showMessages) conversations.chats else emptyList() },
+    )
 
     private fun publish() {
         val now = when (link) {

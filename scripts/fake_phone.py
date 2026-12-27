@@ -27,6 +27,13 @@ PLAYLIST = [
 ]
 
 
+CHATS = {
+    301: ("Zoë", "Ci vediamo alle otto davanti al cinema? Se piove andiamo da me."),
+    302: ("Gruppo di prova", "Ada: chi porta il dolce?\nUgo: io 🍰"),
+}
+REPLIES = ["Sì", "No", "Arrivo tra 5 minuti", "Ti chiamo dopo"]
+
+
 class Pairing:
     """The key, and the newest HELLO it accepted."""
 
@@ -49,7 +56,8 @@ class Phone:
     def __init__(self, pairing):
         self.pairing = pairing
         self.current = self.pending = None  # sessions
-        self.topic = "none"
+        self.topic, self.chat = "none", None
+        self.chats, self.sent = dict(CHATS), []
         self.track, self.playing = 0, True
 
     def receive(self, data):
@@ -77,12 +85,14 @@ class Phone:
         match plain[0], plain[1:]:
             case cmflab.PING, b"":
                 return [cmflab.encode("pong")]
-            case cmflab.SYNC, body if len(body) == 1:
+            case cmflab.SYNC, body if len(body) in (1, 3):
                 self.topic = {n: t for t, n in cmflab.TOPICS.items()}.get(body[0], "none")
+                self.chat = int.from_bytes(body[1:], "little")
                 return self.state()
-            case cmflab.COMMAND, body if len(body) == 3:
+            case cmflab.COMMAND, body if len(body) >= 3:
                 action = {n: a for a, n in cmflab.ACTIONS.items()}.get(body[2])
-                return [cmflab.encode("ack", id=int.from_bytes(body[:2], "little"), result=self.run(action))] + self.state()
+                result = self.reply(body[3:]) if action == "reply" else self.run(action)
+                return [cmflab.encode("ack", id=int.from_bytes(body[:2], "little"), result=result)] + self.state()
         return []
 
     def state(self):
@@ -90,7 +100,24 @@ class Phone:
             title, artist = PLAYLIST[self.track]
             playback = "playing" if self.playing else "paused"
             return [cmflab.encode("player", playback=playback, title=title, artist=artist)]
+        if self.topic == "messages":
+            return [
+                cmflab.encode("chat", index=i, count=len(self.chats), chat=chat, name=name, preview=text.replace("\n", " "))
+                for i, (chat, (name, text)) in enumerate(self.chats.items())
+            ] or [cmflab.encode("no_chats")]
+        if self.topic == "chat":
+            if self.chat not in self.chats:
+                return [cmflab.encode("chat_gone", chat=self.chat)]
+            text = self.chats[self.chat][1]
+            return [cmflab.encode("chat_text", chat=self.chat, part=0, parts=1, text=text), cmflab.encode("replies", texts=REPLIES)]
         return [cmflab.encode("pong")]
+
+    def reply(self, body):
+        chat, text = int.from_bytes(body[:2], "little"), body[3:].decode()
+        if chat not in self.chats:
+            return "no_target"
+        self.sent.append((self.chats[chat][0], text))
+        return "done"
 
     def run(self, action):
         if action in ("play", "pause"):

@@ -4,15 +4,19 @@ import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Context
 import android.service.notification.NotificationListenerService
+import android.service.notification.StatusBarNotification
+import android.util.Log
 
 /**
  * Android binds this service while the user grants the companion access to notifications. The same permission opens the
  * media sessions of other apps. All calls come on the main thread.
  */
 class NotificationAccess : NotificationListenerService() {
-    fun interface Observer {
+    interface Observer {
         /** [access] is null when the permission is gone. */
         fun onAccess(access: NotificationAccess?)
+        fun onPosted(notification: StatusBarNotification)
+        fun onRemoved(notification: StatusBarNotification)
     }
 
     override fun onListenerConnected() {
@@ -21,6 +25,22 @@ class NotificationAccess : NotificationListenerService() {
     }
 
     override fun onListenerDisconnected() = lost()
+
+    override fun onNotificationPosted(notification: StatusBarNotification) {
+        observer?.onPosted(notification)
+    }
+
+    override fun onNotificationRemoved(notification: StatusBarNotification) {
+        observer?.onRemoved(notification)
+    }
+
+    /** What is on the screen now; nothing if the permission went away a moment ago. */
+    fun present(): List<StatusBarNotification> = try {
+        activeNotifications.orEmpty().toList()
+    } catch (refused: SecurityException) {
+        Log.i("NotificationAccess", "access was revoked in the meantime", refused)
+        emptyList()
+    }
 
     override fun onDestroy() {
         lost()

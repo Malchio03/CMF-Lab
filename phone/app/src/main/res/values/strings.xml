@@ -27,10 +27,20 @@
     <string name="pairing_new">New code</string>
     <string name="done">Done</string>
 
-    <string name="access_title">Music</string>
-    <string name="access_explanation">To show and control what is playing, Android wants you to give CMF Lab access to notifications. If the switch is grey, open the app\'s page in the settings, tap the menu and choose “Allow restricted settings”.</string>
-    <string name="access_granted">CMF Lab can control the players of this phone.</string>
+    <string name="access_title">Access to notifications</string>
+    <string name="access_explanation">To see your music and your messages, Android wants you to give CMF Lab access to notifications. If the switch is grey, open the app\'s page in the settings, tap the menu and choose “Allow restricted settings”.</string>
+    <string name="access_granted">CMF Lab can control the players of this phone. Messages have their own switch.</string>
     <string name="access_open">Open the settings</string>
+
+    <string name="messages_title">Messages</string>
+    <string name="messages_explanation">Show WhatsApp messages on the watch. They travel encrypted, and stay on it only while the app is open.</string>
+    <string name="messages_replies">Answers to choose from on the watch:</string>
+    <string-array name="quick_replies">
+        <item>Yes</item>
+        <item>No</item>
+        <item>On my way</item>
+        <item>I\'ll call you later</item>
+    </string-array>
 
     <string name="connection_title">Connection</string>
     <string name="start">Start</string>

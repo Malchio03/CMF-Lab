@@ -19,7 +19,7 @@ import javax.crypto.spec.GCMParameterSpec
  * What the companion remembers. Secrets are encrypted with a key that never leaves the Android Keystore, so a copy of
  * the file is useless on another device.
  */
-class Store(context: Context) {
+class Store(private val context: Context) {
     private val preferences = context.getSharedPreferences("companion", Context.MODE_PRIVATE)
 
     /** The Bluetooth address of the chosen watch. */
@@ -37,6 +37,16 @@ class Store(context: Context) {
             val last = preferences.getString(helloOf(generation), null)?.split(":")?.map(String::toLong)
             Pairing(PairingKey.fromBytes(it), last?.let { (epoch, number) -> HelloId(epoch, number) } ?: HelloId.NONE)
         }
+
+    /** Off until the user turns it on: the access to notifications was perhaps given for the music. */
+    var showMessages: Boolean
+        get() = preferences.getBoolean("show_messages", false)
+        set(value) = preferences.edit { putBoolean("show_messages", value) }
+
+    /** What the watch offers as answers. */
+    var quickReplies: List<String>
+        get() = preferences.getString("quick_replies", null)?.lines() ?: context.resources.getStringArray(R.array.quick_replies).toList()
+        set(value) = preferences.edit { putString("quick_replies", value.joinToString("\n") { it.replace("\n", " ") }) }
 
     /** Counts the pairings. The newest HELLO is stored per pairing, so that a service that is stopping cannot write
      * the one of the old watch key over the new pairing, which would then refuse the watch. */

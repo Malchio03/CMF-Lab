@@ -15,12 +15,13 @@ import cmflab  # noqa: E402
 from fake_phone import Pairing, Phone  # noqa: E402
 
 CODE = cmflab.with_check_digits("1234567890123456789012")
-# Centres of what the tests tap: watch/app/src/{launcher,pairing,music,settings}.rs
+# Centres of what the tests tap: watch/app/src/{launcher,pairing,music,chats,settings}.rs
 KEYS = {str(d): (133 + 100 * ((d - 1) % 3), 168 + 70 * ((d - 1) // 3)) for d in range(1, 10)} | {"0": (233, 378)}
 PLACES = {
-    "music": (233, 194), "settings": (233, 272),
+    "music": (233, 176), "messages": (233, 250), "settings": (233, 324),
     "previous": (105, 280), "play": (233, 280), "next": (361, 280),
     "phone": (233, 312),
+    "row 1": (233, 126), "row 2": (233, 204), "row 3": (233, 282), "row 4": (233, 360), "reply": (233, 392),
 }
 
 

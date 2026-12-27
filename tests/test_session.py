@@ -32,6 +32,14 @@ class SessionTest(unittest.TestCase):
         air = b"".join(peer.frames) + b"".join(bytes.fromhex(e["hex"]) for e in log if e["ev"] == "msg" and "hex" in e)
         self.assertNotIn(b"First Light", air)
 
+    def test_a_reply_goes_to_the_chat_on_the_screen(self):
+        script = PAIR + f"{tap('messages')}; wait 600; shot list; {tap('row 2')}; wait 600; shot chat; {tap('reply')}; wait 300; shot replies; {tap('row 3')}; wait 600; shot sent; b; wait 300"
+        watch = self.watch(script, fresh=True)
+        phone = new_phone(self.folder)
+        Peer(watch.port, phone)
+        watch.finish()
+        self.assertEqual(phone.sent, [("Gruppo di prova", "Arrivo tra 5 minuti")])
+
     def test_a_wrong_code_never_connects(self):
         watch = self.watch(PAIR + "wait 500", fresh=True)
         phone = new_phone(self.folder)

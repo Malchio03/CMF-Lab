@@ -21,6 +21,7 @@ import androidx.activity.result.contract.ActivityResultContracts.RequestMultiple
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -31,7 +32,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
@@ -42,12 +45,14 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import dev.cmflab.core.Message
 import dev.cmflab.core.PairingCode
 import dev.cmflab.core.PairingKey
 
@@ -94,6 +99,7 @@ private fun CompanionScreen(visits: Int) {
             WatchCard(state, store, changed)
             if (state.watch != null) PairingCard(state, store, changed)
             if (state.watch != null) AccessCard(state)
+            if (state.watch != null && state.notificationsAllowed) MessagesCard(store)
             if (state.watch != null && state.paired) ConnectionCard(state, status, store, changed)
         }
     }
@@ -212,6 +218,31 @@ private fun AccessCard(state: Setup) {
                     .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, NotificationAccess.component(context).flattenToString()),
             )
         }) { Text(stringResource(R.string.access_open)) }
+    }
+}
+
+@Composable
+private fun MessagesCard(store: Store) {
+    var shown by remember { mutableStateOf(store.showMessages) }
+    var replies by remember { mutableStateOf(List(Message.REPLIES_MAX) { store.quickReplies.getOrElse(it) { "" } }) }
+    Section(R.string.messages_title) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.messages_explanation), Modifier.weight(1f).padding(end = 12.dp))
+            Switch(shown, {
+                shown = it
+                store.showMessages = it
+            })
+        }
+        if (!shown) return@Section
+        Text(stringResource(R.string.messages_replies))
+        replies.forEachIndexed { index, reply ->
+            OutlinedTextField(reply, { typed ->
+                if (typed.encodeToByteArray().size <= Message.REPLY_MAX) { // the watch would get it cut
+                    replies = replies.toMutableList().also { it[index] = typed }
+                    store.quickReplies = replies
+                }
+            }, Modifier.fillMaxWidth(), singleLine = true)
+        }
     }
 }
 

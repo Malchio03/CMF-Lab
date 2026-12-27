@@ -26,6 +26,7 @@ PAIR = f"wait 200; {tap('music')}; {typed(CODE)}; wait 2500"
 SCENARIOS = {
     "PairingTest": f"{PAIR}; wait 2000",
     "MusicTest": f"{PAIR}; {tap('music')}; wait 1500; shot music; {tap('next')}; wait 1500; shot next; {tap('play')}; wait 1500; shot paused",
+    "MessagesTest": f"{PAIR}; {tap('messages')}; wait 1500; shot list; {tap('row 2')}; wait 1500; shot chat; {tap('reply')}; wait 400; shot replies; {tap('row 3')}; wait 1500; shot sent",
 }
 
 
