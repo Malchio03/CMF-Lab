@@ -2,8 +2,8 @@
 //! implementation, `scripts/cmflab.py`, wrote the file.
 
 use cmflab_protocol::{
-    AckResult, Action, CodeError, DecodeError, Greeting, HelloId, Message, OpenError, PairingCode, PairingKey,
-    Playback, PlayerState, Topic, answer, read_hello,
+    AckResult, Action, ChatLine, CodeError, DecodeError, Greeting, HelloId, Message, OpenError, PairingCode,
+    PairingKey, Playback, PlayerState, Replies, Text, Topic, answer, read_hello,
 };
 use serde_json::Value;
 
@@ -33,12 +33,15 @@ fn hex(vector: &Value, field: &str) -> Vec<u8> {
 
 fn expected(vector: &Value) -> Message<'_> {
     let id = || number(vector, "id") as u16;
+    let chat = || number(vector, "chat") as u16;
+    let small = |field| number(vector, field) as u8;
     match text(vector, "kind") {
         "sync" => Message::Sync(match text(vector, "topic") {
             "none" => Topic::None,
             "music" => Topic::Music,
             "messages" => Topic::Messages,
             "map" => Topic::Map,
+            "chat" => Topic::Chat(chat()),
             other => panic!("unknown topic {other}"),
         }),
         "command" => Message::Command {
@@ -48,6 +51,7 @@ fn expected(vector: &Value) -> Message<'_> {
                 "pause" => Action::Pause,
                 "next" => Action::Next,
                 "previous" => Action::Previous,
+                "reply" => Action::Reply { chat: chat(), text: Text::of(text(vector, "text")) },
                 other => panic!("unknown action {other}"),
             },
         },
@@ -73,6 +77,22 @@ fn expected(vector: &Value) -> Message<'_> {
             title: text(vector, "title"),
             artist: text(vector, "artist"),
         }),
+        "no_chats" => Message::NoChats,
+        "chat" => Message::Chat(ChatLine {
+            index: small("index"),
+            count: small("count"),
+            chat: chat(),
+            name: text(vector, "name"),
+            preview: text(vector, "preview"),
+        }),
+        "chat_gone" => Message::ChatGone { chat: chat() },
+        "chat_text" => {
+            Message::ChatText { chat: chat(), part: small("part"), parts: small("parts"), text: text(vector, "text") }
+        }
+        "replies" => {
+            let texts: Vec<_> = vector["texts"].as_array().unwrap().iter().map(|t| t.as_str().unwrap()).collect();
+            Message::Replies(Replies::new(&texts))
+        }
         other => panic!("unknown kind {other}"),
     }
 }

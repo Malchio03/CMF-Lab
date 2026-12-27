@@ -92,22 +92,50 @@ ChaCha20-Poly1305 (RFC 8439) with the key of the direction. Nonce: 4 zero bytes,
 
 | Kind | Name | Direction | Content after the kind byte |
 |---|---|---|---|
-| `01` | SYNC | watch → phone | `topic:u8` |
-| `02` | COMMAND | watch → phone | `id:u16 action:u8` |
+| `01` | SYNC | watch → phone | `topic:u8`, then `chat:u16` if the topic is 4 |
+| `02` | COMMAND | watch → phone | `id:u16 action:u8`, then `chat:u16 text` if the action is 5 |
 | `03` | PING | watch → phone | none |
 | `81` | ACK | phone → watch | `id:u16 result:u8` |
 | `82` | PONG | phone → watch | none |
-| `83` | PLAYER | phone → watch | `playback:u8 title_len:u8 title artist_len:u8 artist` |
+| `83` | PLAYER | phone → watch | `playback:u8 title artist` |
+| `84` | CHAT | phone → watch | `index:u8 count:u8`, then `chat:u16 name preview` unless the count is 0 |
+| `85` | CHAT TEXT | phone → watch | `chat:u16 part:u8 parts:u8`, then `text` unless `parts` is 0 |
+| `86` | REPLIES | phone → watch | `count:u8`, then so many texts |
 
 | Field | Values |
 |---|---|
-| `topic` | 0 none, 1 music, 2 messages, 3 map |
+| `topic` | 0 none, 1 music, 2 messages (the list of chats), 3 map, 4 one chat |
 | `id` | 1 to 65535, then 1 again |
-| `action` | 1 play, 2 pause, 3 next, 4 previous |
+| `action` | 1 play, 2 pause, 3 next, 4 previous, 5 reply |
 | `result` | 0 done, 1 unsupported, 2 no target (no player, or what the command was about is gone), 3 failed |
 | `playback` | 0 nothing to play, 1 paused, 2 playing |
+| `chat` | 1 to 65535, chosen by the phone |
+| `index`, `part` | from 0, always less than `count` or `parts`; 0 if that is 0 |
+| `count` | at most 4, for CHAT and for REPLIES |
+| `parts` | at most 2; 0 means that the chat is gone |
 
-`title` is at most 60 bytes of UTF-8 and `artist` at most 40. The sender cuts longer text at a character boundary.
+A text is one length byte and that many bytes of UTF-8. The sender cuts longer text at a character boundary.
+
+| Text | Most bytes |
+|---|---|
+| `title` | 60 |
+| `artist` | 40 |
+| `name` | 32 |
+| `preview` | 64 |
+| `text` of a chat, per part | 96 |
+| a reply | 24, and at least 1 |
+
+### Chats
+
+The phone gives a chat a number when it appears and never uses that number for another one while the watch could still
+mean the old one. After a restart it begins at a random number, for the same reason: a reply must not reach the wrong
+person. A chat that is gone keeps no number; a reply to it ends with "no target".
+
+A reply carries its text, not its place in the list. What the user read on the watch is what is sent, even if the list
+of replies was changed on the phone in the meantime.
+
+The state of topic 2 is one CHAT for each chat, the newest first. The state of topic 4 is the parts of the text and
+then REPLIES. None is longer than the four messages that the SDK's incoming queue holds.
 
 A receiver drops a message it cannot decode. Lengths are exact: missing or extra bytes make a message invalid.
 

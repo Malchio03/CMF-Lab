@@ -21,6 +21,18 @@ VALID = [
     ("nothing to play", "player", {"playback": "none", "title": "", "artist": ""}),
     ("two-byte characters", "player", {"playback": "playing", "title": "Però!", "artist": "Ado"}),
     ("longest player", "player", {"playback": "paused", "title": "t" * 60, "artist": "a" * 40}),
+    ("sync one chat", "sync", {"topic": "chat", "chat": 513}),
+    ("command reply", "command", {"id": 3, "action": "reply", "chat": 513, "text": "Sì, arrivo!"}),
+    ("longest reply", "command", {"id": 4, "action": "reply", "chat": 65535, "text": "r" * 24}),
+    ("no chats", "no_chats", {}),
+    ("chat", "chat", {"index": 1, "count": 3, "chat": 513, "name": "Zoë", "preview": "Ci vediamo lì? 👍"}),
+    ("longest chat", "chat", {"index": 3, "count": 4, "chat": 1, "name": "n" * 32, "preview": "p" * 64}),
+    ("chat without a text", "chat", {"index": 0, "count": 1, "chat": 1, "name": "Ada", "preview": ""}),
+    ("chat gone", "chat_gone", {"chat": 513}),
+    ("text in one part", "chat_text", {"chat": 513, "part": 0, "parts": 1, "text": "Uno\ndue"}),
+    ("longest text", "chat_text", {"chat": 513, "part": 1, "parts": 2, "text": "x" * 96}),
+    ("no replies", "replies", {"texts": []}),
+    ("longest replies", "replies", {"texts": ["a" * 24, "b" * 24, "c" * 24, "d" * 24]}),
 ]
 
 INVALID = [
@@ -38,6 +50,22 @@ INVALID = [
     ("title longer than allowed", "83023d" + "41" * 61 + "00", "bad_length"),
     ("title is not UTF-8", "830201ff00", "bad_text"),
     ("extra byte after the artist", "830201410000", "bad_length"),
+    ("sync one chat without its number", "0104", "bad_length"),
+    ("sync chat 0", "01040000", "bad_id"),
+    ("sync music with a chat", "01010100", "bad_length"),
+    ("empty reply", "020100050102" + "00", "bad_length"),
+    ("reply to chat 0", "0201000500000141", "bad_id"),
+    ("reply longer than allowed", "02010005010219" + "41" * 25, "bad_length"),
+    ("chat past the count", "84010101000000", "bad_value"),
+    ("more chats than allowed", "84000501000000", "bad_value"),
+    ("no chats, but an index", "840100", "bad_value"),
+    ("no chats, but one follows", "840000010000" + "00", "bad_length"),
+    ("text part past the end", "850100010100", "bad_value"),
+    ("more text parts than allowed", "850100000300", "bad_value"),
+    ("chat gone, but a text", "85010000000141", "bad_length"),
+    ("more replies than allowed", "8605" + "0141" * 5, "bad_value"),
+    ("fewer replies than announced", "86020141", "bad_length"),
+    ("reply in the list is empty", "860100", "bad_length"),
 ]
 
 

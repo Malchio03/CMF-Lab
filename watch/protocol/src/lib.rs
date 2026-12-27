@@ -15,13 +15,15 @@ mod frame;
 mod handshake;
 mod message;
 mod pairing;
+mod text;
 mod tracker;
 
 pub use channel::{Channel, OpenError};
 pub use frame::{Bytes, Frame, Plain};
 pub use handshake::{Greeting, HelloId, NONCE_LEN, answer, read_hello};
-pub use message::{AckResult, Action, DecodeError, Message, Playback, PlayerState, Topic};
+pub use message::{AckResult, Action, ChatLine, DecodeError, Message, Playback, PlayerState, Replies, Topic};
 pub use pairing::{CODE_LEN, CodeError, PairingCode, PairingKey};
+pub use text::Text;
 pub use tracker::{CommandTracker, Outcome, TRACKED_MAX, Tracked};
 
 /// Longest app message the SDK carries (`cmf_wp2_app::MSG_MAX`).
@@ -34,6 +36,15 @@ pub const TAG_LEN: usize = 16;
 pub const PLAIN_MAX: usize = MAX_LEN - HEADER_LEN - TAG_LEN;
 pub const TITLE_MAX: usize = 60;
 pub const ARTIST_MAX: usize = 40;
+/// How many chats the phone lists.
+pub const CHATS_MAX: usize = 4;
+pub const NAME_MAX: usize = 32;
+pub const PREVIEW_MAX: usize = 64;
+/// The text of a chat comes in at most [`PARTS_MAX`] parts of this length.
+pub const TEXT_MAX: usize = 96;
+pub const PARTS_MAX: usize = 2;
+pub const REPLIES_MAX: usize = 4;
+pub const REPLY_MAX: usize = 24;
 
 const MAGIC: [u8; 2] = *b"CL";
 const VERSION: u8 = 2;

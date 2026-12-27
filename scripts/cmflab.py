@@ -17,11 +17,13 @@ from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
 MAGIC, VERSION = b"CL", 2
 HELLO, SEALED, WELCOME = 0x01, 0x02, 0x81
 SYNC, COMMAND, PING, ACK, PONG, PLAYER = 0x01, 0x02, 0x03, 0x81, 0x82, 0x83
-TOPICS = {"none": 0, "music": 1, "messages": 2, "map": 3}
-ACTIONS = {"play": 1, "pause": 2, "next": 3, "previous": 4}
+CHAT, CHAT_TEXT, REPLIES = 0x84, 0x85, 0x86
+TOPICS = {"none": 0, "music": 1, "messages": 2, "map": 3, "chat": 4}
+ACTIONS = {"play": 1, "pause": 2, "next": 3, "previous": 4, "reply": 5}
 RESULTS = {"done": 0, "unsupported": 1, "no_target": 2, "failed": 3}
 PLAYBACKS = {"none": 0, "paused": 1, "playing": 2}
 TITLE_MAX, ARTIST_MAX = 60, 40
+NAME_MAX, PREVIEW_MAX, TEXT_MAX, REPLY_MAX = 32, 64, 96, 24
 
 
 def with_check_digits(digits):
@@ -115,9 +117,11 @@ def encode(kind, **f):
     """The bytes of a message; the names are those of protocol/vectors.json."""
     match kind:
         case "sync":
-            return bytes([SYNC, TOPICS[f["topic"]]])
+            topic = bytes([SYNC, TOPICS[f["topic"]]])
+            return topic + struct.pack("<H", f["chat"]) if f["topic"] == "chat" else topic
         case "command":
-            return struct.pack("<BHB", COMMAND, f["id"], ACTIONS[f["action"]])
+            command = struct.pack("<BHB", COMMAND, f["id"], ACTIONS[f["action"]])
+            return command + struct.pack("<H", f["chat"]) + text(f["text"], REPLY_MAX) if f["action"] == "reply" else command
         case "ping":
             return bytes([PING])
         case "ack":
@@ -127,6 +131,17 @@ def encode(kind, **f):
         case "player":
             state = bytes([PLAYER, PLAYBACKS[f["playback"]]])
             return state + text(f["title"], TITLE_MAX) + text(f["artist"], ARTIST_MAX)
+        case "no_chats":
+            return bytes([CHAT, 0, 0])
+        case "chat":
+            start = struct.pack("<BBBH", CHAT, f["index"], f["count"], f["chat"])
+            return start + text(f["name"], NAME_MAX) + text(f["preview"], PREVIEW_MAX)
+        case "chat_gone":
+            return struct.pack("<BHBB", CHAT_TEXT, f["chat"], 0, 0)
+        case "chat_text":
+            return struct.pack("<BHBB", CHAT_TEXT, f["chat"], f["part"], f["parts"]) + text(f["text"], TEXT_MAX)
+        case "replies":
+            return bytes([REPLIES, len(f["texts"])]) + b"".join(text(t, REPLY_MAX) for t in f["texts"])
     raise ValueError(kind)
 
 
