@@ -38,28 +38,37 @@ impl CommandTracker {
     }
 
     /// Remembers a command that was just queued, as pending. With no place left, the oldest one is forgotten.
-    pub fn sent(&mut self, _id: u16, _action: Action) {
-        todo!("exercise 1")
+    pub fn sent(&mut self, id: u16, action: Action) {
+        let free = self.commands.iter().position(Option::is_none).unwrap_or_else(|| {
+            self.commands.rotate_left(1);
+            TRACKED_MAX - 1
+        });
+        self.commands[free] = Some(Tracked { id, action, outcome: Outcome::Pending });
     }
 
     /// An ACK arrived. Returns whether it settled a pending command: an unknown id, a repeated ACK and an ACK for a
     /// command whose outcome is already unknown change nothing.
-    pub fn acknowledged(&mut self, _id: u16, _result: AckResult) -> bool {
-        todo!("exercise 1")
+    pub fn acknowledged(&mut self, id: u16, result: AckResult) -> bool {
+        let pending = self.commands.iter_mut().flatten().find(|c| c.id == id && c.outcome == Outcome::Pending);
+        let Some(command) = pending else { return false };
+        command.outcome = Outcome::Confirmed(result);
+        true
     }
 
     /// The link dropped, or the phone opened another session. Pending commands will never be answered.
     pub fn session_ended(&mut self) {
-        todo!("exercise 1")
+        for command in self.commands.iter_mut().flatten().filter(|c| c.outcome == Outcome::Pending) {
+            command.outcome = Outcome::Unknown;
+        }
     }
 
-    pub fn outcome(&self, _id: u16) -> Option<Outcome> {
-        todo!("exercise 1")
+    pub fn outcome(&self, id: u16) -> Option<Outcome> {
+        self.commands.iter().flatten().find(|c| c.id == id).map(|c| c.outcome)
     }
 
     /// The most recent command, for the line at the bottom of the screen.
     pub fn latest(&self) -> Option<Tracked> {
-        todo!("exercise 1")
+        self.commands.iter().flatten().last().copied()
     }
 }
 
