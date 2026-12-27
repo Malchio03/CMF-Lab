@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="icon_background">#101413</color>
+
+    <string name="app_name">CMF Lab</string>
+    <string name="channel_name">Watch connection</string>
+
+    <string name="status_off">Not running</string>
+    <string name="status_bluetooth_off">Bluetooth is off</string>
+    <string name="status_connecting">Waiting for the watch</string>
+    <string name="status_linked">Watch in range, CMF Lab not open on it</string>
+    <string name="status_open">Connected</string>
+    <string name="status_unsupported">This watch does not run community firmware</string>
+
+    <string name="permissions_title">Permissions</string>
+    <string name="permission_devices">Bluetooth, to talk to the watch, and notifications, to show that the connection is running.</string>
+    <string name="allow">Allow</string>
+
+    <string name="watch_title">Watch</string>
+    <string name="watch_none">No paired Bluetooth device. Pair the watch with the manufacturer\'s app first.</string>
+    <string name="watch_choose">Which one is the watch?</string>
+    <string name="change">Change</string>
+
+    <string name="pairing_title">Pairing code</string>
+    <string name="pairing_explanation">Open CMF Lab on the watch, tap Music and type these digits. They are shown only once. The watch and this phone use them to encrypt everything they send.</string>
+    <string name="pairing_done">The watch has a key. A new code disconnects it until you type the new one.</string>
+    <string name="pairing_new">New code</string>
+    <string name="done">Done</string>
+
+    <string name="connection_title">Connection</string>
+    <string name="start">Start</string>
+    <string name="stop">Stop</string>
+</resources>

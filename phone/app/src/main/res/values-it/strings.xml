@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">CMF Lab</string>
+    <string name="channel_name">Collegamento con l\'orologio</string>
+
+    <string name="status_off">Non attivo</string>
+    <string name="status_bluetooth_off">Il Bluetooth è spento</string>
+    <string name="status_connecting">In attesa dell\'orologio</string>
+    <string name="status_linked">Orologio vicino, CMF Lab non è aperta</string>
+    <string name="status_open">Collegato</string>
+    <string name="status_unsupported">Questo orologio non ha il firmware della community</string>
+
+    <string name="permissions_title">Permessi</string>
+    <string name="permission_devices">Bluetooth, per parlare con l\'orologio, e notifiche, per mostrare che il collegamento è attivo.</string>
+    <string name="allow">Consenti</string>
+
+    <string name="watch_title">Orologio</string>
+    <string name="watch_none">Nessun dispositivo Bluetooth abbinato. Abbina prima l\'orologio con l\'app del produttore.</string>
+    <string name="watch_choose">Qual è l\'orologio?</string>
+    <string name="change">Cambia</string>
+
+    <string name="pairing_title">Codice di abbinamento</string>
+    <string name="pairing_explanation">Apri CMF Lab sull\'orologio, tocca Music e digita queste cifre. Vengono mostrate una volta sola. L\'orologio e questo telefono le usano per cifrare tutto ciò che si inviano.</string>
+    <string name="pairing_done">L\'orologio ha una chiave. Un nuovo codice lo scollega finché non lo digiti.</string>
+    <string name="pairing_new">Nuovo codice</string>
+    <string name="done">Fatto</string>
+
+    <string name="connection_title">Collegamento</string>
+    <string name="start">Avvia</string>
+    <string name="stop">Ferma</string>
+</resources>

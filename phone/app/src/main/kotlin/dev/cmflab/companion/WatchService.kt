@@ -1,0 +1,151 @@
+package dev.cmflab.companion
+
+import android.Manifest.permission.BLUETOOTH_CONNECT
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager.PERMISSION_GRANTED
+import android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.IBinder
+import android.util.Log
+import dev.cmflab.core.WatchSession
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+enum class ConnectionStatus(val text: Int) {
+    OFF(R.string.status_off),
+    BLUETOOTH_OFF(R.string.status_bluetooth_off),
+    CONNECTING(R.string.status_connecting),
+    /** The firmware answers, but no session is open: the watch app is closed, or not paired. */
+    LINKED(R.string.status_linked),
+    OPEN(R.string.status_open),
+    UNSUPPORTED(R.string.status_unsupported),
+}
+
+/**
+ * Keeps the connection while the companion is not on the screen. A foreground service, because Android stops ordinary
+ * background work after minutes; its notification is how the user sees that it is running.
+ *
+ * One thread, [thread], owns the session and the transport, so neither needs locks. What the user sees is changed on the
+ * main thread, where the service also ends: nothing can be shown after its end.
+ */
+class WatchService : Service(), Transport.Listener {
+    private var thread: HandlerThread? = null
+    private lateinit var handler: Handler
+    private lateinit var transport: Transport
+    private var session: WatchSession? = null
+    private var link = LinkState.CONNECTING
+
+    override fun onCreate() {
+        super.onCreate()
+        if (checkSelfPermission(BLUETOOTH_CONNECT) != PERMISSION_GRANTED) {
+            stopSelf() // revoked while the service ran, and Android started it again
+            return
+        }
+        val thread = HandlerThread("watch").apply { start() }
+        this.thread = thread
+        handler = Handler(thread.looper)
+        val store = Store(this)
+        val generation = store.generation
+        session = store.pairing?.let { WatchSession(it, features()) { id -> store.remember(generation, id) } }
+        transport = createTransport(this, handler, store, this)
+        startForeground(NOTIFICATION, notification(ConnectionStatus.CONNECTING), FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+        handler.post(transport::start)
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int) = START_STICKY
+
+    override fun onDestroy() {
+        thread?.let {
+            handler.post {
+                transport.stop()
+                it.quitSafely()
+            }
+        }
+        thread = null
+        status.value = ConnectionStatus.OFF
+        super.onDestroy()
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onState(state: LinkState) {
+        link = state
+        if (state != LinkState.LINKED) session?.linkLost()
+        publish()
+    }
+
+    override fun onFrame(frame: ByteArray) {
+        val answer = session?.receive(frame) ?: return
+        transport.send(answer)
+        publish()
+    }
+
+    private fun features() = emptyList<dev.cmflab.core.Feature>()
+
+    private fun publish() {
+        val now = when (link) {
+            LinkState.BLUETOOTH_OFF -> ConnectionStatus.BLUETOOTH_OFF
+            LinkState.CONNECTING -> ConnectionStatus.CONNECTING
+            LinkState.UNSUPPORTED -> ConnectionStatus.UNSUPPORTED
+            LinkState.LINKED -> if (session?.isOpen == true) ConnectionStatus.OPEN else ConnectionStatus.LINKED
+        }
+        mainExecutor.execute {
+            if (thread == null || status.value == now) return@execute
+            status.value = now
+            getSystemService(NotificationManager::class.java).notify(NOTIFICATION, notification(now))
+        }
+    }
+
+    private fun notification(status: ConnectionStatus): Notification {
+        val channel = NotificationChannel(CHANNEL, getString(R.string.channel_name), NotificationManager.IMPORTANCE_LOW)
+        getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        val open = Intent(this, MainActivity::class.java)
+        return Notification.Builder(this, CHANNEL)
+            .setSmallIcon(R.drawable.ic_watch)
+            .setContentTitle(getString(status.text))
+            .setContentIntent(PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE))
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .build()
+    }
+
+    companion object {
+        private const val TAG = "WatchService"
+        private const val CHANNEL = "connection"
+        private const val NOTIFICATION = 1
+        private val status = MutableStateFlow(ConnectionStatus.OFF)
+
+        val connection: StateFlow<ConnectionStatus> = status.asStateFlow()
+
+        /** Starts the connection if the user wants it and everything it needs is there. */
+        fun startIfWanted(context: Context) {
+            val store = Store(context)
+            val allowed = context.checkSelfPermission(BLUETOOTH_CONNECT) == PERMISSION_GRANTED
+            if (!store.enabled || store.watch == null || store.pairing == null || !allowed) return
+            try {
+                context.startForegroundService(Intent(context, WatchService::class.java))
+            } catch (refused: IllegalStateException) {
+                // Android may refuse a start from the background; opening the app starts it
+                Log.w(TAG, "could not start in the background", refused)
+            }
+        }
+
+        fun stop(context: Context) {
+            context.stopService(Intent(context, WatchService::class.java))
+        }
+
+        /** After a new pairing or another watch: the running session belongs to the old one. */
+        fun restart(context: Context) {
+            stop(context)
+            startIfWanted(context)
+        }
+    }
+}
