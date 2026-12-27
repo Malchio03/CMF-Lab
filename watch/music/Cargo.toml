@@ -1,0 +1,19 @@
+[package]
+name = "music"
+description = "Music remote for the CMF Watch Pro 2"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+cmf-wp2-app.workspace = true
+cmf-wp2-ui.workspace = true
+cmflab-protocol = { path = "../protocol" }
+
+[[bin]]
+name = "music"
+test = false
+
+[lints]
+workspace = true
