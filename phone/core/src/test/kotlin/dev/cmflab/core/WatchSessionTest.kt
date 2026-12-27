@@ -29,8 +29,8 @@ class WatchSessionTest {
     private val music = object : Feature {
         val ran = mutableListOf<Action>()
         var title = "One"
-        override val topic = Topic.MUSIC
-        override fun state() = listOf(Message.Player(Playback.PLAYING, title, "Artist"))
+        override fun state(shown: Message.Sync) =
+            if (shown.topic == Topic.MUSIC) listOf(Message.Player(Playback.PLAYING, title, "Artist")) else null
         override fun run(action: Action) = if (action is MusicAction) AckResult.DONE.also { ran += action } else null
     }
     private val session = WatchSession(Pairing(key), listOf(music)) { remembered += it }
@@ -47,11 +47,10 @@ class WatchSessionTest {
         val watch = open()
         assertEquals(listOf(Message.Player(Playback.PLAYING, "One", "Artist")), watch.hear(session.receive(watch.say(Message.Sync(Topic.MUSIC)))))
         music.title = "Two"
-        assertEquals(listOf(Message.Player(Playback.PLAYING, "Two", "Artist")), watch.hear(session.changed(Topic.MUSIC)))
-        assertTrue(session.changed(Topic.MUSIC).isEmpty(), "the watch knows it already")
-        assertTrue(session.changed(Topic.MAP).isEmpty())
+        assertEquals(listOf(Message.Player(Playback.PLAYING, "Two", "Artist")), watch.hear(session.changed()))
+        assertTrue(session.changed().isEmpty(), "the watch knows it already")
         watch.hear(session.receive(watch.say(Message.Sync(Topic.NONE)))).let { assertEquals(listOf(Message.Pong), it) }
-        assertTrue(session.changed(Topic.MUSIC).isEmpty(), "nobody is looking")
+        assertTrue(session.changed().isEmpty(), "nobody is looking")
     }
 
     @Test

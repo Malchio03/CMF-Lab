@@ -5,12 +5,10 @@ import java.security.SecureRandom
 /** A pairing as it is stored: the key, and the newest HELLO that was accepted with it. */
 data class Pairing(val key: PairingKey, val lastHello: HelloId = HelloId.NONE)
 
-/** One screen of the watch, fed by the phone. */
+/** Something the watch shows and the phone feeds. */
 interface Feature {
-    val topic: Topic
-
-    /** Everything the watch needs to draw this topic now. */
-    fun state(): List<Message>
+    /** Everything the watch needs to draw this now, or null if it is not this feature's. */
+    fun state(shown: Message.Sync): List<Message>?
 
     /** Runs a command, or returns null if it is not one of this feature's. */
     fun run(action: Action): AckResult?
@@ -34,10 +32,9 @@ class WatchSession(
     private var pending: Channel? = null
 
     /** What the watch shows. */
-    var topic = Topic.NONE
-        private set
+    private var shown = NOTHING
 
-    /** What the watch was told last about [topic]. */
+    /** What the watch was told last about it. */
     private var told = emptyList<Message>()
 
     val isOpen get() = current != null
@@ -48,7 +45,7 @@ class WatchSession(
         val plain = pending?.open(frame)?.also {
             current = pending
             pending = null
-            topic = Topic.NONE
+            shown = NOTHING
         } ?: current?.open(frame) ?: return emptyList()
         val message = try {
             Message.decode(plain)
@@ -59,11 +56,11 @@ class WatchSession(
     }
 
     /**
-     * The frames that tell the watch about a change, if it is looking at that topic. Android reports many changes that
-     * the watch does not show, such as the position in a track: those cost no radio time.
+     * Something changed on the phone. The frames that tell the watch, if it is about what the watch shows. Android
+     * reports many changes that nobody sees, such as the position in a track: those cost no radio time.
      */
-    fun changed(topic: Topic): List<ByteArray> {
-        if (topic != this.topic || topic == Topic.NONE) return emptyList()
+    fun changed(): List<ByteArray> {
+        if (shown == NOTHING) return emptyList()
         val before = told
         return state().takeIf { it != before }?.let(::seal).orEmpty()
     }
@@ -72,7 +69,7 @@ class WatchSession(
     fun linkLost() {
         current = null
         pending = null
-        topic = Topic.NONE
+        shown = NOTHING
     }
 
     private fun welcome(id: HelloId, hello: ByteArray): List<ByteArray> {
@@ -87,21 +84,25 @@ class WatchSession(
     private fun answer(message: Message): List<Message> = when (message) {
         Message.Ping -> listOf(Message.Pong)
         is Message.Sync -> {
-            topic = message.topic
+            shown = message
             state()
         }
         is Message.Command -> {
             val result = features.firstNotNullOfOrNull { it.run(message.action) } ?: AckResult.UNSUPPORTED
             listOf(Message.Ack(message.id, result)) + state()
         }
-        is Message.Ack, is Message.Player, Message.Pong -> emptyList() // ours, not the watch's
+        else -> emptyList() // ours, not the watch's
     }
 
     private fun state(): List<Message> =
-        features.filter { it.topic == topic }.flatMap(Feature::state).ifEmpty { listOf(Message.Pong) }.also { told = it }
+        (features.firstNotNullOfOrNull { it.state(shown) } ?: listOf(Message.Pong)).also { told = it }
 
     private fun seal(messages: List<Message>): List<ByteArray> {
         val channel = current ?: return emptyList()
         return messages.map { channel.seal(it.encode()) ?: return emptyList() }
+    }
+
+    private companion object {
+        val NOTHING = Message.Sync(Topic.NONE)
     }
 }

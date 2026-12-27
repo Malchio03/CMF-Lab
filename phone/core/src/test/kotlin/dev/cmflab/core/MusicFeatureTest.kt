@@ -16,7 +16,7 @@ class MusicFeatureTest {
     private val players = mutableListOf<FakePlayer>()
     private val feature = MusicFeature { players }
 
-    private fun title() = feature.state().single().title
+    private fun title() = (feature.state(Message.Sync(Topic.MUSIC))?.single() as Message.Player).title
 
     @Test
     fun `the player that is heard comes before the ones that are paused`() {
@@ -32,7 +32,7 @@ class MusicFeatureTest {
 
     @Test
     fun `without a player there is nothing to play and no target`() {
-        assertEquals(listOf(Message.Player(Playback.NONE, "", "")), feature.state())
+        assertEquals(listOf(Message.Player(Playback.NONE, "", "")), feature.state(Message.Sync(Topic.MUSIC)))
         assertEquals(AckResult.NO_TARGET, feature.run(MusicAction.PLAY))
         players += FakePlayer(Playback.NONE, "idle")
         assertEquals(AckResult.NO_TARGET, feature.run(MusicAction.PLAY))

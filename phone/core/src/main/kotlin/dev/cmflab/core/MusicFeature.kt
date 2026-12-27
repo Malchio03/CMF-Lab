@@ -13,9 +13,8 @@ interface MediaPlayer {
 
 /** The music screen. [players] are the present ones, the most recently used first, as Android orders them. */
 class MusicFeature(private val players: () -> List<MediaPlayer>) : Feature {
-    override val topic = Topic.MUSIC
-
-    override fun state() = listOf(player()?.state ?: Message.Player(Playback.NONE, "", ""))
+    override fun state(shown: Message.Sync): List<Message>? =
+        if (shown.topic == Topic.MUSIC) listOf(player()?.state ?: Message.Player(Playback.NONE, "", "")) else null
 
     override fun run(action: Action): AckResult? {
         if (action !is MusicAction) return null

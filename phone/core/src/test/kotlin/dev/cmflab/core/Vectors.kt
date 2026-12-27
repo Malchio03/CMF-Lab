@@ -15,12 +15,20 @@ fun JSONObject.bytes(name: String): ByteArray = getString(name).hexToByteArray()
 fun JSONObject.message(): Message {
     fun <T : Enum<T>> oneOf(name: String, values: List<T>) = values.first { it.name == getString(name).uppercase() }
     return when (val kind = getString("kind")) {
-        "sync" -> Message.Sync(oneOf("topic", Topic.entries))
-        "command" -> Message.Command(getInt("id"), oneOf("action", MusicAction.entries))
+        "sync" -> Message.Sync(oneOf("topic", Topic.entries), optInt("chat"))
+        "command" -> Message.Command(
+            getInt("id"),
+            if (getString("action") == "reply") ReplyAction(getInt("chat"), getString("text")) else oneOf("action", MusicAction.entries),
+        )
         "ping" -> Message.Ping
         "ack" -> Message.Ack(getInt("id"), oneOf("result", AckResult.entries))
         "pong" -> Message.Pong
         "player" -> Message.Player(oneOf("playback", Playback.entries), getString("title"), getString("artist"))
+        "no_chats" -> Message.NoChats
+        "chat" -> Message.ChatLine(getInt("index"), getInt("count"), getInt("chat"), getString("name"), getString("preview"))
+        "chat_gone" -> Message.ChatGone(getInt("chat"))
+        "chat_text" -> Message.ChatText(getInt("chat"), getInt("part"), getInt("parts"), getString("text"))
+        "replies" -> Message.Replies(getJSONArray("texts").map { it as String })
         else -> error("unknown kind $kind")
     }
 }
