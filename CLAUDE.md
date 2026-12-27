@@ -21,8 +21,8 @@ Read `README.md`, `docs/architecture.md` and `protocol/README.md` first. This fi
 | 3 | Android companion: core, BLE, background service | Done, BLE itself never run |
 | 4 | Music: MediaSession | Done, not tried with Spotify and MetroList |
 | 5 | WhatsApp: notifications and quick replies | Done, not tried with WhatsApp itself |
-| 6 | Navigation: OpenStreetMap, route, GPS, directions | Next |
-| 7 | End-to-end tests, GitHub Actions, documentation, license proposal | |
+| 6 | Navigation: OpenStreetMap, route, GPS, directions | Done, tried with an emulated GPS and the real servers |
+| 7 | End-to-end tests, GitHub Actions, documentation, license proposal | Next |
 
 ## Decisions that are easy to forget
 
@@ -42,6 +42,11 @@ Read `README.md`, `docs/architecture.md` and `protocol/README.md` first. This fi
 - The newest HELLO is stored per pairing `generation`, so a service that is stopping cannot spoil a new pairing.
 - The state of a screen never takes more than 4 messages: the SDK's incoming queue holds 4.
 - Debug builds also treat their own notifications as a messenger's, for `MessagesTest`.
+- The map redraws the whole screen once a second into the SDK's single buffer. Whether that flickers can only be seen on
+  a watch; the SDK's "direct display" has a second buffer.
+- `scripts/e2e-android` decrypts what the phone says and checks its order, because the watch gives nothing back for a map.
+- In tests use 127.0.0.1: Android's default loopback address is IPv6.
+- A `User-Agent` for the map servers names the app and nobody personally. Logs never contain an address of a request.
 - Emoji are drawn as a box: the SDK's font has none, and the watch's own font is a vendor file.
 - `scripts/e2e-android` with `SHOTS=folder` keeps the watch's screenshots.
 - Commits alternate the `Co-Authored-By` line between the owner (name and noreply address from the local Git
@@ -56,5 +61,5 @@ Read `README.md`, `docs/architecture.md` and `protocol/README.md` first. This fi
 python3 scripts/make_vectors.py --check      # needs the `cryptography` package
 scripts/e2e && scripts/check-size
 (cd phone && ./gradlew :core:test :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest)
-scripts/e2e-android                          # with an emulator running
+scripts/e2e-android [NavigationTest ...]     # with an emulator running
 ```

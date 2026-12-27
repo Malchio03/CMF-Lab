@@ -4,7 +4,7 @@
 flowchart LR
     subgraph watch [Watch, Rust]
         run[run: the SDK's Api] --> app[app: screens, taps, storage]
-        app --> screens[launcher, pairing, music, chats, settings: drawing]
+        app --> screens[launcher, pairing, music, chats, map, settings: drawing]
         app --> link[link: session, commands, timeouts]
         link --> codec[cmflab-protocol: encryption, messages]
     end
@@ -87,6 +87,31 @@ knows about a reply.
 A reply to the wrong person is the worst thing this app can do. A chat therefore has a number that never moves to
 another one, a tap remembers the chat and not the row, and the reply carries the words that were on the screen. Showing
 messages is off until the user turns it on, because the access to notifications may have been given for the music.
+
+### The map is made of lines
+
+An image of the screen has 434 KB, about 3,500 messages, and would need a new one at every step. A map for the watch is
+at most 300 bytes: up to 150 points, relative to the user and already turned to where they go. The phone cuts the
+streets to the screen, drops points that nobody would see (Douglas-Peucker) and sends the route first and then the
+nearest and most important streets, until three messages are full. The watch only connects points, once a second. The
+price is a map without names and buildings, which at arm's length nobody misses.
+
+### Who finds the way
+
+`phone/core` follows the route: position, next turn, distance, whether the user has left it. Three bad positions in a
+row count as off the route, one does not, and an inexact position counts for nothing. Search, route and streets come
+from OpenStreetMap data through Nominatim, OSRM and Overpass. The default servers belong to the community, need no
+account or key, and allow light personal use: at most one request a second, a name in the User-Agent, attribution. The
+companion asks for a route at most every 20 seconds and for streets every 30, and only outside the area it already has.
+**An app with many users must not use these servers**; the addresses can be changed in the companion for that reason.
+The alternatives were a commercial service (a key that has to be kept secret, and an account) and routing on the phone
+(hundreds of megabytes of map to download and a large native library).
+
+The servers learn what the user searches for, where they are and where they go. The companion says so before the first
+search. The position is read only during a trip, and neither it nor the destination is stored or logged.
+
+The service declares the type `location` only during a trip and only when the user starts one with the companion on the
+screen. That is why no permission for the position "all the time" is needed.
 
 ### Commands run at most once
 

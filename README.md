@@ -13,13 +13,11 @@ never met a real watch.
 |---|---|---|
 | `protocol/` | Specification of the encrypted watch-phone protocol, with test vectors every side must pass | Draft, version 2 |
 | `watch/protocol/` | The protocol in Rust | Tested |
-| `watch/app/` | The watch app: launcher, pairing, music, messages, settings | Tested in the simulator |
+| `watch/app/` | The watch app: launcher, pairing, music, messages, map, settings | Tested in the simulator |
 | `scripts/` | Simulator launcher, protocol in Python, a stand-in for the phone | Working |
 | `tests/` | End-to-end tests: the real watch app against the stand-in | Working |
-| `phone/core/` | The phone's side in Kotlin, without Android: encrypted session, the firmware's channel protocol | Tested |
-| `phone/app/` | Android companion: pairing, background service, music, WhatsApp messages, Bluetooth | Tested in the emulator, except Bluetooth |
-| Routing on the phone | Next feature of the companion | Not started |
-| Map | Further screen of the watch app | Not started |
+| `phone/core/` | The phone's side in Kotlin, without Android: encrypted session, the firmware's channel protocol, routes and map drawing | Tested |
+| `phone/app/` | Android companion: pairing, background service, music, WhatsApp messages, navigation, Bluetooth | Tested in the emulator, except Bluetooth |
 
 [docs/architecture.md](docs/architecture.md) explains how the parts fit together and why.
 
@@ -67,6 +65,9 @@ to recover a watch afterwards. Nothing in this repository writes to a watch.
 
 - [cmf-watch-sdk](https://github.com/fmctools/cmf-watch-sdk) (MIT), pinned to one commit in `watch/Cargo.toml`: the
   watch API, the UI toolkit and the simulator.
+- Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL, fetched while you navigate and
+  never stored here. The companion's default servers (Nominatim, FOSSGIS routing, Overpass) are run by the community for
+  light use; see [docs/architecture.md](docs/architecture.md) before giving the app to others.
 
 ## License
 
