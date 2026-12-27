@@ -1,0 +1,103 @@
+"""Runs the watch app in the SDK's simulator, with Python playing the phone. Used by tests/test_*.py."""
+
+import json
+import pathlib
+import socket
+import subprocess
+import sys
+import threading
+import time
+
+ROOT = pathlib.Path(__file__).parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+
+import cmflab  # noqa: E402
+from fake_phone import Pairing, Phone  # noqa: E402
+
+CODE = cmflab.with_check_digits("1234567890123456789012")
+# Centres of what the tests tap: watch/app/src/{launcher,pairing,music,settings}.rs
+KEYS = {str(d): (133 + 100 * ((d - 1) % 3), 168 + 70 * ((d - 1) // 3)) for d in range(1, 10)} | {"0": (233, 378)}
+PLACES = {
+    "music": (233, 194), "settings": (233, 272),
+    "previous": (105, 280), "play": (233, 280), "next": (361, 280),
+    "phone": (233, 312),
+}
+
+
+def tap(place):
+    x, y = KEYS.get(place) or PLACES[place]
+    return f"t {x} {y} 40; wait 90"
+
+
+def typed(code):
+    return "; ".join(tap(digit) for digit in code)
+
+
+def free_port():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+class Watch:
+    """One run of the simulated watch. `script` uses the simulator's commands (scripts/sim cmflab --help)."""
+
+    def __init__(self, folder, script, fresh=False):
+        self.folder, self.port = pathlib.Path(folder), free_port()
+        # scripts/e2e has just built it; running it directly spares four simultaneous Cargo start-ups
+        program, = ROOT.glob("watch/target/simulated/*/debug/cmflab")
+        command = [program, "--headless", "--realtime", "--tcp", str(self.port),
+                   "--store", self.folder, "--frames", self.folder / "frames", "--do", script]
+        self.process = subprocess.Popen(command + (["--fresh"] if fresh else []), stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+
+    def finish(self):
+        output, _ = self.process.communicate(timeout=60)
+        assert self.process.returncode == 0, output.decode()
+        return [json.loads(line) for line in (self.folder / "frames/log.jsonl").read_text().splitlines()]
+
+
+class Peer:
+    """The fake phone on a background thread, with a record of the decrypted messages in both directions."""
+
+    def __init__(self, port, phone):
+        self.phone, self.port = phone, port
+        self.heard, self.frames = [], []
+        answer = phone.answer
+        phone.answer = lambda plain: self.heard.append(plain) or answer(plain)
+        self.link = None
+        self.connect()
+
+    def connect(self):
+        for _ in range(300):
+            try:
+                self.link = socket.create_connection(("127.0.0.1", self.port))
+                break
+            except ConnectionRefusedError:
+                time.sleep(0.02)
+        assert self.link, "the simulator did not start"
+        self.thread = threading.Thread(target=self.serve, args=(self.link,), daemon=True)
+        self.thread.start()
+
+    def serve(self, link):
+        try:
+            for line in link.makefile("r", encoding="ascii"):
+                data = bytes.fromhex(line)
+                self.frames.append(data)
+                for frame in self.phone.receive(data):
+                    link.sendall(frame.hex().encode() + b"\n")
+        except OSError:
+            pass  # the test, or the simulator, closed the connection
+
+    def disconnect(self):
+        """As a Bluetooth link that drops: the phone forgets its sessions."""
+        self.link.shutdown(socket.SHUT_RDWR)
+        self.link.close()
+        self.thread.join()
+        self.phone.current = self.phone.pending = None
+
+    def commands(self):
+        return [m[3] for m in self.heard if m[0] == cmflab.COMMAND]
+
+
+def new_phone(folder):
+    return Phone(Pairing(pathlib.Path(folder) / "phone.json", CODE))

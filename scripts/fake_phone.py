@@ -1,24 +1,24 @@
 #!/usr/bin/env python3
 """A stand-in for the Android companion: plays a made-up playlist for the simulated watch.
 
-    scripts/sim music --tcp 7070          (first terminal)
+    scripts/sim cmflab --tcp 7070         (first terminal)
     python3 scripts/fake_phone.py 7070    (second terminal)
 
 It follows the phone's side of protocol/README.md. The simulator carries each message as a line of hex over TCP.
-Stop it with Ctrl+C and start it again to see how the watch handles a lost connection.
+The first run shows a pairing code to type on the watch. The key is kept in runs/fake-phone.json, which git ignores;
+`--new-code` pairs again. Stop it with Ctrl+C and start it again to see how the watch handles a lost connection.
 """
 
+import argparse
+import json
+import pathlib
 import secrets
 import socket
-import struct
 import sys
 
-MAGIC, VERSION = b"CL", 1
-HELLO, COMMAND, WELCOME, ACK, STATE = 0x01, 0x02, 0x81, 0x82, 0x83
-PLAY, PAUSE, NEXT, PREVIOUS = 1, 2, 3, 4
-DONE, UNSUPPORTED = 0, 1
-PAUSED, PLAYING = 1, 2
-HEADER = struct.Struct("<2sBBIH")
+import cmflab
+
+STATE = pathlib.Path(__file__).parent.parent / "runs" / "fake-phone.json"
 
 PLAYLIST = [
     ("First Light", "The Placeholders"),
@@ -27,76 +27,104 @@ PLAYLIST = [
 ]
 
 
-def message(kind, session, command_id=0, payload=b""):
-    return HEADER.pack(MAGIC, VERSION, kind, session, command_id) + payload
+class Pairing:
+    """The key, and the newest HELLO it accepted."""
 
+    def __init__(self, path, code=None):
+        self.path = path
+        if code:
+            self.key, self.last = cmflab.pairing_key(code), (0, 0)
+            self.save()
+        else:
+            stored = json.loads(path.read_text())
+            self.key, self.last = bytes.fromhex(stored["key"]), tuple(stored["last"])
 
-def text(value, limit):
-    data = value.encode()[:limit].decode(errors="ignore").encode()
-    return bytes([len(data)]) + data
+    def save(self):
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.path.touch(mode=0o600)
+        self.path.write_text(json.dumps({"key": self.key.hex(), "last": self.last}))
 
 
 class Phone:
-    def __init__(self):
-        self.track = 0
-        self.playing = True
-        self.new_session()
+    def __init__(self, pairing):
+        self.pairing = pairing
+        self.current = self.pending = None  # sessions
+        self.topic = "none"
+        self.track, self.playing = 0, True
 
-    def new_session(self):
-        self.session = secrets.randbelow(2**32 - 1) + 1
-        self.answered = {}  # command id -> result, so that a repeated command does not run twice
+    def receive(self, data):
+        """The frames to send back for one frame from the watch."""
+        hello = cmflab.read_hello(self.pairing.key, data)
+        if hello:
+            if hello <= self.pairing.last:
+                return []
+            self.pairing.last = hello
+            self.pairing.save()
+            nonce = secrets.token_bytes(16)
+            to_phone, to_watch = cmflab.session_keys(self.pairing.key, data, nonce)
+            self.pending = cmflab.Channel(to_watch, to_phone)
+            return [cmflab.make_welcome(self.pairing.key, data, nonce)]
+        for channel in (self.pending, self.current):
+            plain = channel and channel.open(data)
+            if plain:
+                self.current = channel
+                if channel is self.pending:
+                    self.pending = None
+                return [channel.seal(answer) for answer in self.answer(plain)]
+        return []
+
+    def answer(self, plain):
+        match plain[0], plain[1:]:
+            case cmflab.PING, b"":
+                return [cmflab.encode("pong")]
+            case cmflab.SYNC, body if len(body) == 1:
+                self.topic = {n: t for t, n in cmflab.TOPICS.items()}.get(body[0], "none")
+                return self.state()
+            case cmflab.COMMAND, body if len(body) == 3:
+                action = {n: a for a, n in cmflab.ACTIONS.items()}.get(body[2])
+                return [cmflab.encode("ack", id=int.from_bytes(body[:2], "little"), result=self.run(action))] + self.state()
+        return []
 
     def state(self):
-        title, artist = PLAYLIST[self.track]
-        payload = bytes([PLAYING if self.playing else PAUSED]) + text(title, 64) + text(artist, 48)
-        return message(STATE, self.session, payload=payload)
-
-    def greeting(self):
-        return [message(WELCOME, self.session), self.state()]
+        if self.topic == "music":
+            title, artist = PLAYLIST[self.track]
+            playback = "playing" if self.playing else "paused"
+            return [cmflab.encode("player", playback=playback, title=title, artist=artist)]
+        return [cmflab.encode("pong")]
 
     def run(self, action):
-        if action in (PLAY, PAUSE):
-            self.playing = action == PLAY
-        elif action in (NEXT, PREVIOUS):
-            self.track = (self.track + (1 if action == NEXT else -1)) % len(PLAYLIST)
+        if action in ("play", "pause"):
+            self.playing = action == "play"
+        elif action in ("next", "previous"):
+            self.track = (self.track + (1 if action == "next" else -1)) % len(PLAYLIST)
         else:
-            return UNSUPPORTED
-        return DONE
-
-    def answer(self, data):
-        """The messages to send back for one message from the watch."""
-        if len(data) < HEADER.size:
-            return []
-        magic, version, kind, session, command_id = HEADER.unpack_from(data)
-        payload = data[HEADER.size:]
-        if (magic, version) != (MAGIC, VERSION):
-            return []
-        if kind == HELLO and session == 0 and not payload:
-            return self.greeting()
-        if kind != COMMAND or session != self.session or command_id == 0 or len(payload) != 1:
-            return []
-        if command_id not in self.answered:
-            self.answered[command_id] = self.run(payload[0])
-        return [message(ACK, session, command_id, bytes([self.answered[command_id]])), self.state()]
+            return "unsupported"
+        return "done"
 
 
 def main():
-    port = int(sys.argv[1]) if len(sys.argv) > 1 else 7070
-    phone = Phone()
-    with socket.create_connection(("127.0.0.1", port)) as link, link.makefile("rw", encoding="ascii") as lines:
-        print(f"connected, session {phone.session:08x}", flush=True)
+    parser = argparse.ArgumentParser(description="A stand-in for the Android companion.")
+    parser.add_argument("port", type=int, nargs="?", default=7070)
+    parser.add_argument("--new-code", action="store_true", help="pair again")
+    args = parser.parse_args()
 
-        def send(messages):
-            for data in messages:
-                print("  phone >", data.hex(), flush=True)
-                lines.write(data.hex() + "\n")
-            lines.flush()
+    if args.new_code or not STATE.exists():
+        code = cmflab.new_code()
+        print("pairing code:", " ".join(code[i:i + 4] for i in range(0, 24, 4)), flush=True)
+        pairing = Pairing(STATE, code)
+    else:
+        pairing = Pairing(STATE)
 
-        send(phone.greeting())
+    phone = Phone(pairing)
+    with socket.create_connection(("127.0.0.1", args.port)) as link, link.makefile("rw", encoding="ascii") as lines:
+        print("connected", flush=True)
         for line in lines:
             data = bytes.fromhex(line.strip())
             print("watch >", data.hex(), flush=True)
-            send(phone.answer(data))
+            for frame in phone.receive(data):
+                print("  phone >", frame.hex(), flush=True)
+                lines.write(frame.hex() + "\n")
+            lines.flush()
     print("the watch closed the connection")
 
 

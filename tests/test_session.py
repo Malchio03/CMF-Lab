@@ -1,0 +1,71 @@
+"""Pairing, music and lost connections, with the real app in the simulator."""
+
+import tempfile
+import time
+import unittest
+
+from tests.simulator import CODE, Peer, Watch, cmflab, new_phone, tap, typed
+
+PAIR = f"wait 200; {tap('music')}; {typed(CODE)}; wait 1200; "
+
+
+class SessionTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = folder.name
+
+    def test_pairing_then_music(self):
+        watch = Watch(self.folder, PAIR + f"{tap('music')}; wait 900; shot music; {tap('next')}; wait 900; {tap('play')}; wait 900; b; wait 200; b", fresh=True)
+        phone = new_phone(self.folder)
+        peer = Peer(watch.port, phone)
+        log = watch.finish()
+        self.assertEqual(peer.commands(), [cmflab.ACTIONS["next"], cmflab.ACTIONS["pause"]])
+        self.assertEqual((phone.track, phone.playing), (1, False))
+        self.assertEqual([e["reason"] for e in log if e["ev"] == "end"], ["exit"])
+        # nothing readable on the air, in either direction
+        air = b"".join(peer.frames) + b"".join(bytes.fromhex(e["hex"]) for e in log if e["ev"] == "msg" and "hex" in e)
+        self.assertNotIn(b"First Light", air)
+
+    def test_a_wrong_code_never_connects(self):
+        watch = Watch(self.folder, PAIR + "wait 500", fresh=True)
+        phone = new_phone(self.folder)
+        phone.pairing.key = bytes(32)
+        peer = Peer(watch.port, phone)
+        watch.finish()
+        self.assertTrue(peer.frames, "the watch said nothing")
+        self.assertEqual(peer.heard, [])
+
+    def test_a_restart_uses_the_stored_key_and_a_new_epoch(self):
+        phone = new_phone(self.folder)
+        first = Watch(self.folder, PAIR, fresh=True)
+        Peer(first.port, phone)
+        first.finish()
+        self.assertEqual(phone.pairing.last[0], 1)
+        # the first HELLO may find nobody listening yet; the next one is 3 s later
+        second = Watch(self.folder, f"wait 3600; {tap('music')}; wait 800")
+        peer = Peer(second.port, phone)
+        second.finish()
+        self.assertEqual(phone.pairing.last[0], 2)
+        self.assertIn(bytes([cmflab.SYNC, cmflab.TOPICS["music"]]), peer.heard)
+
+    def test_a_command_given_while_the_link_is_down_never_runs(self):
+        script = PAIR + f"{tap('music')}; wait 700; {tap('next')}; wait 1500; {tap('play')}; wait 400; shot asked; wait 4200; shot unknown; wait 1200"
+        watch = Watch(self.folder, script, fresh=True)
+        phone = new_phone(self.folder)
+        peer = Peer(watch.port, phone)
+        while not peer.commands():
+            time.sleep(0.02)
+        time.sleep(0.5)
+        # The link drops and comes back. The watch has not noticed, and sends "pause" in the old session.
+        peer.disconnect()
+        peer.connect()
+        heard = len(peer.heard)
+        watch.finish()
+        self.assertEqual(peer.commands(), [cmflab.ACTIONS["next"]])
+        self.assertTrue(phone.playing)
+        self.assertEqual(peer.heard[heard], bytes([cmflab.SYNC, cmflab.TOPICS["music"]]), "the new session starts with SYNC")
+
+
+if __name__ == "__main__":
+    unittest.main()

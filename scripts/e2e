@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Runs the end-to-end tests against the real app in the simulator, several at a time: they mostly wait.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+scripts/sim cmflab --help >/dev/null 2>&1 || [ $? -eq 64 ]    # build once, before the tests share the result
+python3 - <<'PY' | xargs -P 4 -I{} sh -c 'python3 -m unittest -q "$1" >"${TMPDIR:-/tmp}/$1.log" 2>&1 && echo "ok      $1" || { echo "FAILED  $1"; cat "${TMPDIR:-/tmp}/$1.log"; exit 1; }' _ {}
+import unittest
+def names(suite):
+    for test in suite:
+        yield from names(test) if isinstance(test, unittest.TestSuite) else [test.id()]
+print("\n".join(names(unittest.defaultTestLoader.discover("tests", top_level_dir="."))))
+PY

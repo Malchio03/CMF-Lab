@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Runs a watch app in the SDK's simulator, on macOS or Linux.
 #
-#   scripts/sim music --tcp 7070          a window; mouse = finger, see --help for the keys
-#   scripts/sim music --headless --help   every option, for scripted runs
+#   scripts/sim cmflab --tcp 7070          a window; mouse = finger, see --help for the keys
+#   scripts/sim cmflab --headless --help   every option, for scripted runs
 #
 # The SDK has a script like this for its own examples (scripts/sim, MIT). This one builds an app that lives outside the
 # SDK, against the simulator of the same SDK commit that watch/Cargo.toml pins.
