@@ -21,7 +21,7 @@
 
     <string name="pairing_title">Codice di abbinamento</string>
     <string name="pairing_explanation">Apri CMF Lab sull\'orologio, tocca Music e digita queste cifre. Vengono mostrate una volta sola. L\'orologio e questo telefono le usano per cifrare tutto ciò che si inviano.</string>
-    <string name="pairing_done">L\'orologio ha una chiave. Un nuovo codice lo scollega finché non lo digiti.</string>
+    <string name="pairing_done">Un codice è già stato creato. Uno nuovo scollega l\'orologio finché non lo digiti.</string>
     <string name="pairing_new">Nuovo codice</string>
     <string name="done">Fatto</string>
 

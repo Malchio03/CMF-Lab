@@ -9,13 +9,15 @@ flowchart LR
         link --> codec[cmflab-protocol: encryption, messages]
     end
     subgraph phone [Phone]
-        fake[fake_phone.py, today]
-        companion[Android companion, planned]
+        service[WatchService: thread, notification] --> transport[BleTransport: GATT]
+        service --> core[core: session, messages]
+        transport --> stub[core: the firmware's channel]
+        fake[fake_phone.py, for tests]
     end
     run <-->|encrypted messages, 128 bytes at most| phone
     spec[protocol/: specification and vectors] -.-> codec
     spec -.-> fake
-    spec -.-> companion
+    spec -.-> core
 ```
 
 ## Decisions
@@ -39,7 +41,7 @@ The SDK documents that the position in `TOUCH_UP` is not reliable. A tap therefo
 
 ### The specification comes before the code
 
-The watch side is Rust and the phone side will be Kotlin, so they cannot share an implementation. They share
+The watch side is Rust and the phone side is Kotlin, so they cannot share an implementation. They share
 `protocol/vectors.json` instead: the same bytes, tested on both sides. Generating both codecs from a schema (Protocol
 Buffers, for example) would avoid writing them by hand, but it adds a dependency and a runtime to a program limited to
 128 KiB, for a handful of messages. The vectors are written by a third implementation in Python, so that a
@@ -51,6 +53,20 @@ The SDK's own encryption uses a key that any Bluetooth client nearby can ask for
 typed once, HKDF-SHA256 for the keys, ChaCha20-Poly1305 for the messages, a growing counter against replays. The watch
 has no random generator, which shapes the handshake; `protocol/README.md` explains how, and what is still exposed. The
 primitives come from RustCrypto: writing them here would add risk and nothing else.
+
+### The companion's core knows nothing about Android
+
+`phone/core` takes bytes and returns bytes. Its tests run on the computer in a second, with the same vectors as the
+watch. Android appears only in `phone/app`, which moves the bytes and shows the state. The firmware's own channel
+protocol is there too, as a state machine (`StubHost`), because its corner cases (a full inbox, a closed app, a message
+in flight when the link drops) are hard to provoke with real hardware.
+
+### A foreground service with one thread
+
+Android stops ordinary background work after a few minutes. A foreground service of the type `connectedDevice` is the
+supported way to keep a Bluetooth connection, at the price of a permanent notification. Bluetooth callbacks, the session
+and the timers all run on one thread, so there are no locks and no half-changed sessions. GATT operations wait in a
+queue, because Android drops the second of two that overlap.
 
 ### Commands run at most once
 

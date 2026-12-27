@@ -18,8 +18,8 @@ Read `README.md`, `docs/architecture.md` and `protocol/README.md` first. This fi
 |---|---|---|
 | 1 | Encrypted protocol, command tracker, vectors | Done |
 | 2 | Watch app: launcher, pairing, music, settings | Done |
-| 3 | Android companion: core, BLE, background service | Next |
-| 4 | Music: MediaSession | |
+| 3 | Android companion: core, BLE, background service | Done, BLE itself never run |
+| 4 | Music: MediaSession | Next |
 | 5 | WhatsApp: notifications and quick replies | |
 | 6 | Navigation: OpenStreetMap, route, GPS, directions | |
 | 7 | End-to-end tests, GitHub Actions, documentation, license proposal | |
@@ -33,10 +33,17 @@ Read `README.md`, `docs/architecture.md` and `protocol/README.md` first. This fi
   Kotlin.
 - `cmf-watch-workbench` could not be examined: GitHub answers 404 for it, also with the owner's account
   (checked on 2026-12-27). Nothing in this project relies on it.
-
 - Never use the position in `TOUCH_UP`: the SDK says it is unreliable on the watch, while the simulator hides that.
 - The app icon is not made yet. `scripts/check-size` already leaves room for it.
 - The stack on the watch is 8 KiB and nothing guards it.
+- `BleTransport` was compiled and linted, never executed: the emulator talks to the simulator through
+  `SimulatorTransport` (debug builds only, watch address `sim:10.0.2.2:port`).
+- Compose BOM 2026.09.00 is the newest that compiles with platform 37.0; later ones want 37.1.
+- The newest HELLO is stored per pairing `generation`, so a service that is stopping cannot spoil a new pairing.
+- Commits alternate the `Co-Authored-By` line between the owner (name and noreply address from the local Git
+  configuration) and Claude. The owner asked for it.
+- The computer has 8 GB: run `./gradlew --stop` before using the emulator, and start it with `-read-only` so that the
+  owner's virtual device does not change.
 
 ## Commands
 
@@ -44,4 +51,6 @@ Read `README.md`, `docs/architecture.md` and `protocol/README.md` first. This fi
 (cd watch && cargo test && cargo clippy --all-targets && cargo fmt --check)
 python3 scripts/make_vectors.py --check      # needs the `cryptography` package
 scripts/e2e && scripts/check-size
+(cd phone && ./gradlew :core:test :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest)
+scripts/e2e-android                          # with an emulator running
 ```

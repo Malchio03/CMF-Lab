@@ -5,8 +5,9 @@ Independent apps for the CMF Watch Pro 2, with an Android companion to connect t
 > CMF Lab is a community project. It is not affiliated with, endorsed by or supported by Nothing Technology or CMF.
 > Product names belong to their owners.
 
-**Status: early development.** The watch app runs in a simulator on a computer. It has never been installed on a watch,
-and the Android companion does not exist yet: a small script stands in for the phone.
+**Status: early development.** The watch app runs in a simulator on a computer. It has never been installed on a watch.
+The Android companion runs in an emulator and talks to the simulated watch over the network; its Bluetooth part has
+never met a real watch.
 
 | Part | What it is | State |
 |---|---|---|
@@ -15,7 +16,9 @@ and the Android companion does not exist yet: a small script stands in for the p
 | `watch/app/` | The watch app: launcher, pairing, music, settings | Tested in the simulator |
 | `scripts/` | Simulator launcher, protocol in Python, a stand-in for the phone | Working |
 | `tests/` | End-to-end tests: the real watch app against the stand-in | Working |
-| Android companion | Bluetooth, media sessions, notifications, routing | Not started |
+| `phone/core/` | The phone's side in Kotlin, without Android: encrypted session, the firmware's channel protocol | Tested |
+| `phone/app/` | Android companion: pairing, background service, Bluetooth | Tested in the emulator, except Bluetooth |
+| Music, notifications, routing on the phone | Features of the companion | Not started |
 | Messages, map | Further screens of the watch app | Not started |
 
 [docs/architecture.md](docs/architecture.md) explains how the parts fit together and why.
@@ -41,6 +44,16 @@ connection. `scripts/sim cmflab --help` lists the keys and the options for scrip
 python3 scripts/make_vectors.py --check    # the test vectors match the specification's third implementation
 scripts/e2e                                # end-to-end tests in the simulator
 scripts/check-size                         # builds for the watch and checks the 128 KiB limit
+```
+
+The companion needs a JDK 17 or later and an Android SDK with platform 37 (`ANDROID_HOME`, or `sdk.dir` in
+`phone/local.properties`):
+
+```bash
+cd phone
+./gradlew :core:test :app:lintDebug
+./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
+../scripts/e2e-android    # with a running emulator: the real service and the real watch app, together
 ```
 
 `check-size` only builds the program. Packaging it and installing it on a watch are not set up here on purpose.

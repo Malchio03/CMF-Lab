@@ -23,7 +23,7 @@
 
     <string name="pairing_title">Pairing code</string>
     <string name="pairing_explanation">Open CMF Lab on the watch, tap Music and type these digits. They are shown only once. The watch and this phone use them to encrypt everything they send.</string>
-    <string name="pairing_done">The watch has a key. A new code disconnects it until you type the new one.</string>
+    <string name="pairing_done">A code was already created. A new one disconnects the watch until you type it there.</string>
     <string name="pairing_new">New code</string>
     <string name="done">Done</string>
 
