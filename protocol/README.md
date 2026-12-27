@@ -114,7 +114,8 @@ ChaCha20-Poly1305 (RFC 8439) with the key of the direction. Nonce: 4 zero bytes,
 A receiver drops a message it cannot decode. Lengths are exact: missing or extra bytes make a message invalid.
 
 SYNC names what the watch shows. The phone answers with the present state of that topic and then sends its changes,
-until the next SYNC. Nothing is sent for screens that nobody is looking at.
+until the next SYNC. Nothing is sent for screens that nobody is looking at. Topic `none` has no state: the answer is
+PONG.
 
 ## Delivery rules
 

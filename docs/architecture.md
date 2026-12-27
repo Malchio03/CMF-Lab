@@ -31,7 +31,15 @@ protocol are covered by tests that finish in milliseconds. The cost is one more 
 The watch side is Rust and the phone side will be Kotlin, so they cannot share an implementation. They share
 `protocol/vectors.json` instead: the same bytes, tested on both sides. Generating both codecs from a schema (Protocol
 Buffers, for example) would avoid writing them by hand, but it adds a dependency and a runtime to a program limited to
-128 KiB, for five messages.
+128 KiB, for a handful of messages. The vectors are written by a third implementation in Python, so that a
+misunderstanding of the specification cannot hide in both the code and its expected results.
+
+### Everything between watch and phone is encrypted by us
+
+The SDK's own encryption uses a key that any Bluetooth client nearby can ask for. CMF Lab adds its own: a 24-digit code
+typed once, HKDF-SHA256 for the keys, ChaCha20-Poly1305 for the messages, a growing counter against replays. The watch
+has no random generator, which shapes the handshake; `protocol/README.md` explains how, and what is still exposed. The
+primitives come from RustCrypto: writing them here would add risk and nothing else.
 
 ### Commands run at most once
 

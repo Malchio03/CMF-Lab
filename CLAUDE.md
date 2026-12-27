@@ -1,0 +1,42 @@
+# CMF Lab: notes for the next session
+
+Read `README.md`, `docs/architecture.md` and `protocol/README.md` first. This file holds only state and decisions.
+
+## Rules from the owner
+
+- Talk to the owner in Italian. Code, comments, commits and documentation in the repository are in English.
+- Nothing is ever installed on a watch: no flash, no OTA. Simulator and emulator only.
+- Ask before destructive operations, force pushes, releases or changes of visibility. The repository stays private.
+- No code from CMFX, other community apps or `cmf-watch-utils` (AGPL-3.0). No keys, personal data or firmware.
+- Never say that something works without having checked it. Report passed, failed and not run separately.
+- Each stage ends with: tests, commit and push, an Italian PDF in `~/Desktop/CMF-Lab-guide` (outside the repository),
+  this file updated, a short summary.
+
+## Stages
+
+| | Stage | State |
+|---|---|---|
+| 1 | Encrypted protocol, command tracker, vectors | Done |
+| 2 | Watch app: launcher, pairing, music, settings | Next |
+| 3 | Android companion: core, BLE, background service | |
+| 4 | Music: MediaSession | |
+| 5 | WhatsApp: notifications and quick replies | |
+| 6 | Navigation: OpenStreetMap, route, GPS, directions | |
+| 7 | End-to-end tests, GitHub Actions, documentation, license proposal | |
+
+## Decisions that are easy to forget
+
+- The watch has no random source. `epoch` must be stored before the first HELLO, or old sessions could be replayed.
+- 2 of the 24 digits are check digits, so the code carries 73 bits.
+- A message has 104 bytes after encryption. Title and artist went from 64/48 to 60/40 for that.
+- `scripts/make_vectors.py` writes `protocol/vectors.json`. Never edit the JSON by hand or generate it from Rust or
+  Kotlin.
+- `cmf-watch-workbench` could not be examined: GitHub answers 404 for it, also with the owner's account
+  (checked on 2026-12-27). Nothing in this project relies on it.
+
+## Commands
+
+```bash
+(cd watch && cargo test && cargo clippy --all-targets && cargo fmt --check)
+python3 scripts/make_vectors.py --check      # needs the `cryptography` package
+```
