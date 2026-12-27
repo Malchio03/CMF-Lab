@@ -1,0 +1,26 @@
+package dev.cmflab.core
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+
+/** protocol/vectors.json, shared with the watch. */
+val vectors by lazy { JSONObject(File(System.getProperty("cmflab.vectors")).readText()) }
+
+fun JSONArray.objects(): List<JSONObject> = List(length(), ::getJSONObject).also { check(it.isNotEmpty()) }
+
+fun JSONObject.bytes(name: String): ByteArray = getString(name).hexToByteArray()
+
+/** The message a vector describes. */
+fun JSONObject.message(): Message {
+    fun <T : Enum<T>> oneOf(name: String, values: List<T>) = values.first { it.name == getString(name).uppercase() }
+    return when (val kind = getString("kind")) {
+        "sync" -> Message.Sync(oneOf("topic", Topic.entries))
+        "command" -> Message.Command(getInt("id"), oneOf("action", MusicAction.entries))
+        "ping" -> Message.Ping
+        "ack" -> Message.Ack(getInt("id"), oneOf("result", AckResult.entries))
+        "pong" -> Message.Pong
+        "player" -> Message.Player(oneOf("playback", Playback.entries), getString("title"), getString("artist"))
+        else -> error("unknown kind $kind")
+    }
+}
