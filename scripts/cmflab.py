@@ -7,8 +7,11 @@ import hashlib
 import hmac
 import secrets
 import struct
+import zlib
 
 from cryptography.exceptions import InvalidTag
+from cryptography.hazmat.primitives import padding
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
 
 MAGIC, VERSION = b"CL", 2
@@ -125,3 +128,15 @@ def encode(kind, **f):
             state = bytes([PLAYER, PLAYBACKS[f["playback"]]])
             return state + text(f["title"], TITLE_MAX) + text(f["artist"], ARTIST_MAX)
     raise ValueError(kind)
+
+
+STUB_IV = bytes.fromhex("5051525354555657606162636465665a")
+
+
+def stub_frame(key, opcode, plain):
+    """The SDK firmware's envelope around app messages: docs/abi-1.4.md, "Writing a host", in the SDK."""
+    pad = padding.PKCS7(128).padder()
+    data = pad.update(plain + struct.pack("<I", zlib.crc32(plain))) + pad.finalize()
+    aes = Cipher(algorithms.AES(key), modes.CBC(STUB_IV)).encryptor()
+    body = aes.update(data) + aes.finalize()
+    return struct.pack(">BHHHHH", 0xF5, len(body), 0xFFFF, 1, 1, opcode) + body

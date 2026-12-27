@@ -94,6 +94,15 @@ def session():
     }
 
 
+def transport():
+    key = bytes(range(0x40, 0x50))
+    message = b"CL\x02\x02" + bytes(124)
+    frames = [("ping", 0x90A7, b"\0"), ("ping reply", 0xB0A7, b"\0\x03\x01"),
+              ("longest message", 0x90A5, b"\x03" + message), ("event", 0xB0A6, b"\x07\x03" + message[:30])]
+    return {"key": key.hex(), "frames": [
+        {"name": n, "opcode": o, "plain": p.hex(), "frame": cmflab.stub_frame(key, o, p).hex()} for n, o, p in frames]}
+
+
 def main():
     vectors = {
         "messages": {
@@ -102,6 +111,7 @@ def main():
         },
         "codes": codes(),
         "session": session(),
+        "transport": transport(),
     }
     made = json.dumps(vectors, indent=1, ensure_ascii=False) + "\n"
     if "--check" in sys.argv:
