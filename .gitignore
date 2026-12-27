@@ -1,0 +1,29 @@
+# Build output
+target/
+build/
+*.wp2app
+
+# Simulator logs, stored app data and screenshots
+runs/
+
+# Android and Gradle
+.gradle/
+local.properties
+*.apk
+*.aab
+
+# Signing keys and secrets
+*.jks
+*.keystore
+keystore.properties
+.env
+.env.*
+
+# Firmware images never belong here
+*.bin
+*.img
+
+# Editors and OS
+.DS_Store
+.idea/
+.vscode/
