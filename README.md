@@ -5,46 +5,45 @@ Independent apps for the CMF Watch Pro 2, with an Android companion to connect t
 > CMF Lab is a community project. It is not affiliated with, endorsed by or supported by Nothing Technology or CMF.
 > Product names belong to their owners.
 
-**Status: early development.** The music remote runs in a simulator on a computer. It has never been installed on a
-watch, and the Android companion does not exist yet: a small script stands in for the phone.
+**Status: early development.** The watch app runs in a simulator on a computer. It has never been installed on a watch,
+and the Android companion does not exist yet: a small script stands in for the phone.
 
 | Part | What it is | State |
 |---|---|---|
-| `protocol/` | Specification of the watch-phone messages, with test vectors both sides must pass | Draft, version 1 |
-| `watch/protocol/` | The protocol in Rust | Working, tested |
-| `watch/music/` | Music remote: track, artist, play, pause, next, previous | Working in the simulator |
-| `scripts/` | Simulator launcher and a stand-in for the phone | Working |
+| `protocol/` | Specification of the encrypted watch-phone protocol, with test vectors every side must pass | Draft, version 2 |
+| `watch/protocol/` | The protocol in Rust | Tested |
+| `watch/app/` | The watch app: launcher, pairing, music, settings | Tested in the simulator |
+| `scripts/` | Simulator launcher, protocol in Python, a stand-in for the phone | Working |
+| `tests/` | End-to-end tests: the real watch app against the stand-in | Working |
 | Android companion | Bluetooth, media sessions, notifications, routing | Not started |
-| Navigation, messaging, launcher | Further watch apps | Not started |
+| Messages, map | Further screens of the watch app | Not started |
 
 [docs/architecture.md](docs/architecture.md) explains how the parts fit together and why.
 
 ## Try it
 
-You need macOS or Linux with Git, Python 3, a C compiler (`xcode-select --install` on a Mac) and
-[Rust](https://rustup.rs). No watch is involved.
+You need macOS or Linux with Git, Python 3.10 or later with the `cryptography` package, a C compiler
+(`xcode-select --install` on a Mac) and [Rust](https://rustup.rs). No watch is involved.
 
 ```bash
-scripts/sim music --tcp 7070          # first terminal: opens the simulated watch
+scripts/sim cmflab --tcp 7070         # first terminal: opens the simulated watch
 python3 scripts/fake_phone.py 7070    # second terminal: a phone with a made-up playlist
 ```
 
-The first run downloads and builds the SDK's simulator. Click the buttons with the mouse. Stop the fake phone with
-Ctrl+C and start it again to see how the app handles a lost connection. `scripts/sim music --help` lists the keys and
-the options for scripted runs.
+The first run downloads and builds the SDK's simulator. The fake phone prints a pairing code: click Music on the watch
+and type it with the mouse. Stop the fake phone with Ctrl+C and start it again to see how the app handles a lost
+connection. `scripts/sim cmflab --help` lists the keys and the options for scripted runs.
 
 ## Develop
 
-Run these in `watch/`:
-
 ```bash
-cargo test
-cargo clippy --all-targets
-cargo fmt --check
-cargo build --release --package music --target thumbv7em-none-eabi    # the binary for the watch
+(cd watch && cargo test && cargo clippy --all-targets && cargo fmt --check)
+python3 scripts/make_vectors.py --check    # the test vectors match the specification's third implementation
+scripts/e2e                                # end-to-end tests in the simulator
+scripts/check-size                         # builds for the watch and checks the 128 KiB limit
 ```
 
-That last command only builds the program. Packaging it and installing it on a watch are not set up here on purpose.
+`check-size` only builds the program. Packaging it and installing it on a watch are not set up here on purpose.
 
 ## Watch safety
 

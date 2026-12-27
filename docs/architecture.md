@@ -3,28 +3,39 @@
 ```mermaid
 flowchart LR
     subgraph watch [Watch, Rust]
-        view[music::view] --> remote[music::remote]
-        run[music::run] --> view
-        run --> remote
-        remote --> codec[cmflab-protocol]
-        run --> api[SDK Api]
+        run[run: the SDK's Api] --> app[app: screens, taps, storage]
+        app --> screens[launcher, pairing, music, settings: drawing]
+        app --> link[link: session, commands, timeouts]
+        link --> codec[cmflab-protocol: encryption, messages]
     end
     subgraph phone [Phone]
         fake[fake_phone.py, today]
-        app[Android companion, planned]
+        companion[Android companion, planned]
     end
-    api <-->|app messages, 128 bytes at most| phone
+    run <-->|encrypted messages, 128 bytes at most| phone
     spec[protocol/: specification and vectors] -.-> codec
     spec -.-> fake
-    spec -.-> app
+    spec -.-> companion
 ```
 
 ## Decisions
 
+### One watch app, not one per feature
+
+The SDK gives each app its own storage and runs one app at a time. Separate apps for music, messages and maps would each
+need their own pairing, 24 digits typed for each. One app shares the key and the connection. The cost is that everything
+has to fit in one 128 KiB image; `scripts/check-size` watches that.
+
 ### Logic, drawing and hardware are separate
 
-`remote` decides, `view` draws, `run` talks to the SDK. Only `run` needs a watch or a simulator, so the rules of the
-protocol are covered by tests that finish in milliseconds. The cost is one more layer than a single `main` function.
+`app` and `link` decide, the screens draw, `run` talks to the SDK. Only `run` needs a watch or a simulator, so the rules
+are covered by tests that finish in milliseconds. `link` never sends: it hands out the frame that is due and is told how
+the SDK took it. Time is a parameter, so the tests cover hours in no time.
+
+### A tap is decided by where the finger went down
+
+The SDK documents that the position in `TOUCH_UP` is not reliable. A tap therefore counts for the button under
+`TOUCH_DOWN`, unless the finger moves off it or the gesture turns into the back swipe.
 
 ### The specification comes before the code
 

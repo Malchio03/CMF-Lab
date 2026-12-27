@@ -17,8 +17,8 @@ Read `README.md`, `docs/architecture.md` and `protocol/README.md` first. This fi
 | | Stage | State |
 |---|---|---|
 | 1 | Encrypted protocol, command tracker, vectors | Done |
-| 2 | Watch app: launcher, pairing, music, settings | Next |
-| 3 | Android companion: core, BLE, background service | |
+| 2 | Watch app: launcher, pairing, music, settings | Done |
+| 3 | Android companion: core, BLE, background service | Next |
 | 4 | Music: MediaSession | |
 | 5 | WhatsApp: notifications and quick replies | |
 | 6 | Navigation: OpenStreetMap, route, GPS, directions | |
@@ -34,9 +34,14 @@ Read `README.md`, `docs/architecture.md` and `protocol/README.md` first. This fi
 - `cmf-watch-workbench` could not be examined: GitHub answers 404 for it, also with the owner's account
   (checked on 2026-12-27). Nothing in this project relies on it.
 
+- Never use the position in `TOUCH_UP`: the SDK says it is unreliable on the watch, while the simulator hides that.
+- The app icon is not made yet. `scripts/check-size` already leaves room for it.
+- The stack on the watch is 8 KiB and nothing guards it.
+
 ## Commands
 
 ```bash
 (cd watch && cargo test && cargo clippy --all-targets && cargo fmt --check)
 python3 scripts/make_vectors.py --check      # needs the `cryptography` package
+scripts/e2e && scripts/check-size
 ```
