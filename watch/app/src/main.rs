@@ -2,9 +2,9 @@
 #![cfg_attr(any(target_os = "none", wp2_sim), no_std, no_main)]
 
 #[cfg(any(target_os = "none", wp2_sim))]
-cmf_wp2_app::entry!(music::run);
+cmf_wp2_app::entry!(cmflab::run);
 
 #[cfg(not(any(target_os = "none", wp2_sim)))]
 fn main() {
-    eprintln!("This app needs the watch or the simulator: run scripts/sim music");
+    eprintln!("This app needs the watch or the simulator: run scripts/sim cmflab");
 }

@@ -2,8 +2,6 @@
 
 Status: draft. Implemented in Rust (`watch/protocol`) and in Python (`scripts/cmflab.py`, for tests).
 
-Version 1 had no encryption. Its codec and vectors (`vectors-v1.json`) stay until the watch app moves to version 2.
-
 The transport is the SDK's app message channel: `Api::send` / `Api::recv` on the watch, one BLE frame per message.
 It carries 1 to 128 bytes per message and holds at most 4 messages in each direction. Every message below fits in one
 frame, so there is no fragmentation. All integers are little-endian.

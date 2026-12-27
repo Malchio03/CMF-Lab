@@ -16,7 +16,6 @@ mod handshake;
 mod message;
 mod pairing;
 mod tracker;
-pub mod v1;
 
 pub use channel::{Channel, OpenError};
 pub use frame::{Bytes, Frame, Plain};
