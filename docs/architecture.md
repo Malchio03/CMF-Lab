@@ -68,6 +68,14 @@ supported way to keep a Bluetooth connection, at the price of a permanent notifi
 and the timers all run on one thread, so there are no locks and no half-changed sessions. GATT operations wait in a
 queue, because Android drops the second of two that overlap.
 
+### Music comes from media sessions, not from each player's own interface
+
+Every Android player that shows controls on the lock screen publishes a `MediaSession`. Reading those covers Spotify,
+MetroList and all others with one piece of code, and needs no account, key or network. The price is the broad
+"notification access" permission, which Android asks for before one app may see the sessions of another. The watch shows
+the player that can be heard, or else the one used last. A command that the session does not offer, such as skipping an
+advertisement, is answered with "unsupported" instead of being tried.
+
 ### Commands run at most once
 
 The transport can lose a message, deliver it late, or leave the sender without an answer. Two choices are possible:

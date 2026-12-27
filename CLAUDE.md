@@ -19,8 +19,8 @@ Read `README.md`, `docs/architecture.md` and `protocol/README.md` first. This fi
 | 1 | Encrypted protocol, command tracker, vectors | Done |
 | 2 | Watch app: launcher, pairing, music, settings | Done |
 | 3 | Android companion: core, BLE, background service | Done, BLE itself never run |
-| 4 | Music: MediaSession | Next |
-| 5 | WhatsApp: notifications and quick replies | |
+| 4 | Music: MediaSession | Done, not tried with Spotify and MetroList |
+| 5 | WhatsApp: notifications and quick replies | Next |
 | 6 | Navigation: OpenStreetMap, route, GPS, directions | |
 | 7 | End-to-end tests, GitHub Actions, documentation, license proposal | |
 
@@ -40,6 +40,7 @@ Read `README.md`, `docs/architecture.md` and `protocol/README.md` first. This fi
   `SimulatorTransport` (debug builds only, watch address `sim:10.0.2.2:port`).
 - Compose BOM 2026.09.00 is the newest that compiles with platform 37.0; later ones want 37.1.
 - The newest HELLO is stored per pairing `generation`, so a service that is stopping cannot spoil a new pairing.
+- `scripts/e2e-android` with `SHOTS=folder` keeps the watch's screenshots.
 - Commits alternate the `Co-Authored-By` line between the owner (name and noreply address from the local Git
   configuration) and Claude. The owner asked for it.
 - The computer has 8 GB: run `./gradlew --stop` before using the emulator, and start it with `-read-only` so that the

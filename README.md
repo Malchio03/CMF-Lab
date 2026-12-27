@@ -17,8 +17,8 @@ never met a real watch.
 | `scripts/` | Simulator launcher, protocol in Python, a stand-in for the phone | Working |
 | `tests/` | End-to-end tests: the real watch app against the stand-in | Working |
 | `phone/core/` | The phone's side in Kotlin, without Android: encrypted session, the firmware's channel protocol | Tested |
-| `phone/app/` | Android companion: pairing, background service, Bluetooth | Tested in the emulator, except Bluetooth |
-| Music, notifications, routing on the phone | Features of the companion | Not started |
+| `phone/app/` | Android companion: pairing, background service, music, Bluetooth | Tested in the emulator, except Bluetooth |
+| Notifications, routing on the phone | Features of the companion | Not started |
 | Messages, map | Further screens of the watch app | Not started |
 
 [docs/architecture.md](docs/architecture.md) explains how the parts fit together and why.
