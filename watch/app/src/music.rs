@@ -2,10 +2,9 @@
 
 use crate::launcher::describe;
 use crate::link::{Link, Notice, Status};
-use crate::text::Text;
 use crate::ui::{ACCENT, BACKGROUND, BUTTON, MUTED, TEXT, clear, line};
 use cmf_wp2_ui::{C, ONE, Rgb, SIZE, Surface, draw as shape};
-use cmflab_protocol::{ARTIST_MAX, AckResult, Action, Playback, PlayerState, TITLE_MAX};
+use cmflab_protocol::{ARTIST_MAX, AckResult, Action, Playback, PlayerState, TITLE_MAX, Text};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Button {
@@ -93,19 +92,21 @@ pub fn draw(s: &mut impl Surface, link: &Link, player: &Player, pressed: Option<
     }
 
     let notice = match link.notice() {
-        None => "",
+        None | Some(Notice::Done(_)) => "",
         Some(Notice::Busy) => "Busy, try again",
         Some(Notice::Requested(action)) => match action {
             Action::Play => "Play requested",
             Action::Pause => "Pause requested",
             Action::Next => "Next requested",
             Action::Previous => "Previous requested",
+            Action::Reply { .. } => "",
         },
         Some(Notice::Unknown(action)) => match action {
             Action::Play => "Play: no answer",
             Action::Pause => "Pause: no answer",
             Action::Next => "Next: no answer",
             Action::Previous => "Previous: no answer",
+            Action::Reply { .. } => "",
         },
         Some(Notice::Refused(AckResult::NoTarget)) => "No player on the phone",
         Some(Notice::Refused(AckResult::Unsupported)) => "The player cannot do that",

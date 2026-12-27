@@ -46,6 +46,8 @@ pub enum Notice {
     Busy,
     Unknown(Action),
     Refused(AckResult),
+    /// The phone did it. Only told for replies: music shows the result by itself.
+    Done(Action),
 }
 
 enum State {
@@ -136,7 +138,10 @@ impl Link {
 
     /// The screen now shows this.
     pub fn show(&mut self, topic: Topic) {
-        self.sync_due |= self.topic != topic;
+        if self.topic != topic {
+            self.sync_due = true;
+            self.notice = None; // it was about the other screen
+        }
         self.topic = topic;
     }
 
@@ -280,11 +285,15 @@ impl Link {
     }
 
     fn acknowledged(&mut self, id: u16, result: AckResult, now: u32) {
-        let latest = self.tracker.latest().is_some_and(|c| c.id == id);
-        if !self.tracker.acknowledged(id, result) || !latest {
+        let latest = self.tracker.latest().filter(|c| c.id == id);
+        if !self.tracker.acknowledged(id, result) {
             return;
         }
+        let Some(latest) = latest else { return };
         match result {
+            AckResult::Done if matches!(latest.action, Action::Reply { .. }) => {
+                self.tell(Notice::Done(latest.action), now);
+            }
             AckResult::Done => {
                 self.notice = None;
                 self.changed = true;

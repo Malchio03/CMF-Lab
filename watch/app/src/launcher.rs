@@ -5,10 +5,11 @@ use crate::link::Status;
 use crate::ui::{ACCENT, MUTED, Pill, WARNING, clear, line};
 use cmf_wp2_ui::Surface;
 
-const ENTRIES: [(Screen, &str); 2] = [(Screen::Music, "Music"), (Screen::Settings, "Settings")];
+const ENTRIES: [(Screen, &str); 3] =
+    [(Screen::Music, "Music"), (Screen::Messages, "Messages"), (Screen::Settings, "Settings")];
 
 fn pill(row: usize) -> Pill {
-    Pill { y: 194 + 78 * row as i32, w: 340, h: 66 }
+    Pill { y: 176 + 74 * row as i32, w: 330, h: 64 }
 }
 
 pub fn entry_at(x: i32, y: i32) -> Option<Screen> {

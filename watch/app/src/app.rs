@@ -1,5 +1,6 @@
 //! The whole app without the watch: which screen is shown, what a touch does, what has to be sent or saved.
 
+use crate::chats::{self, Change, Chats};
 use crate::link::{Link, Sent, Status};
 use crate::music::{self, Player};
 use crate::pairing::{self, Entry, Key};
@@ -14,6 +15,11 @@ pub enum Screen {
     Launcher,
     Pairing,
     Music,
+    /// The list of chats.
+    Messages,
+    Chat,
+    /// The replies to choose from.
+    Replies,
     Settings,
 }
 
@@ -23,6 +29,10 @@ enum Target {
     Open(Screen),
     Key(Key),
     Music(music::Button),
+    /// By its number: the list can move under the finger.
+    Chat(u16),
+    Reply,
+    Answer(usize),
     Setting(Item),
 }
 
@@ -44,6 +54,7 @@ pub struct App {
     store: Store,
     link: Link,
     player: Player,
+    chats: Chats,
     entry: Entry,
     pressed: Option<Target>,
     confirm_forget: bool,
@@ -69,6 +80,7 @@ impl App {
             store,
             link: Link::new(),
             player: Player::new(),
+            chats: Chats::new(),
             entry: Entry::new(),
             pressed: None,
             confirm_forget: false,
@@ -122,7 +134,9 @@ impl App {
                 match self.screen {
                     Screen::Launcher => self.over = true,
                     Screen::Pairing => self.open(Screen::Settings),
-                    Screen::Music | Screen::Settings => self.open(Screen::Launcher),
+                    Screen::Chat => self.open(Screen::Messages),
+                    Screen::Replies => self.open(Screen::Chat),
+                    Screen::Music | Screen::Messages | Screen::Settings => self.open(Screen::Launcher),
                 }
             }
             Input::Hidden => {
@@ -148,10 +162,22 @@ impl App {
 
     pub fn receive(&mut self, bytes: &[u8], now: u32) {
         let Some(plain) = self.link.receive(bytes, now) else { return };
-        if let Ok(Message::Player(state)) = Message::decode(plain.as_bytes()) {
-            self.player.set(state);
-            self.dirty = true;
+        match Message::decode(plain.as_bytes()) {
+            Ok(Message::Player(state)) => self.player.set(state),
+            Ok(message) => match self.chats.take(&message) {
+                Change::Nothing => return,
+                Change::Content => {
+                    // a finger that is down was put on something else
+                    if matches!(message, Message::Replies(_)) && self.screen == Screen::Replies {
+                        self.press(None);
+                    }
+                }
+                Change::Gone if matches!(self.screen, Screen::Chat | Screen::Replies) => self.open(Screen::Messages),
+                Change::Gone => {}
+            },
+            Err(_) => return,
         }
+        self.dirty = true;
     }
 
     /// Milliseconds the app can sleep if nothing happens.
@@ -189,6 +215,15 @@ impl App {
                 let pressed = if let Some(Target::Music(button)) = self.pressed { Some(button) } else { None };
                 music::draw(s, &self.link, &self.player, pressed);
             }
+            Screen::Messages => {
+                let pressed = if let Some(Target::Chat(chat)) = self.pressed { Some(chat) } else { None };
+                chats::draw_list(s, &self.link, &self.chats, pressed);
+            }
+            Screen::Chat => chats::draw_chat(s, &self.link, &self.chats, self.pressed == Some(Target::Reply)),
+            Screen::Replies => {
+                let pressed = if let Some(Target::Answer(index)) = self.pressed { Some(index) } else { None };
+                chats::draw_replies(s, &self.link, &self.chats, pressed);
+            }
             Screen::Settings => {
                 let pressed = if let Some(Target::Setting(item)) = self.pressed { Some(item) } else { None };
                 let phone = match (&self.store.pairing, self.confirm_forget) {
@@ -206,6 +241,9 @@ impl App {
             Screen::Launcher => launcher::entry_at(x, y).map(Target::Open),
             Screen::Pairing => pairing::key_at(x, y).map(Target::Key),
             Screen::Music => music::button_at(x, y).map(Target::Music),
+            Screen::Messages => self.chats.chat_at(x, y).map(Target::Chat),
+            Screen::Chat => (self.chats.can_reply() && chats::REPLY.contains(x, y)).then_some(Target::Reply),
+            Screen::Replies => self.chats.reply_at(x, y).map(Target::Answer),
             Screen::Settings => settings::item_at(x, y).map(Target::Setting),
         }
     }
@@ -218,7 +256,9 @@ impl App {
     fn tap(&mut self, target: Target) {
         let confirmed = core::mem::take(&mut self.confirm_forget);
         match target {
-            Target::Open(Screen::Music) if self.store.pairing.is_none() => self.open(Screen::Pairing),
+            Target::Open(Screen::Music | Screen::Messages) if self.store.pairing.is_none() => {
+                self.open(Screen::Pairing);
+            }
             Target::Open(screen) => self.open(screen),
             Target::Key(key) => {
                 if let Some(key) = self.entry.press(key) {
@@ -229,6 +269,17 @@ impl App {
                 }
             }
             Target::Music(button) => self.link.command(self.player.action(button)),
+            Target::Chat(chat) => {
+                self.chats.open(chat);
+                self.open(Screen::Chat);
+            }
+            Target::Reply => self.open(Screen::Replies),
+            Target::Answer(index) => {
+                if let Some(reply) = self.chats.reply(index) {
+                    self.link.command(reply);
+                }
+                self.open(Screen::Chat);
+            }
             Target::Setting(Item::Vibrate) => self.set(|s| s.vibrate = !s.vibrate),
             Target::Setting(Item::StayOn) => self.set(|s| s.stay_on = !s.stay_on),
             Target::Setting(Item::Phone) => match (self.store.pairing.is_some(), confirmed) {
@@ -238,6 +289,7 @@ impl App {
                     self.link.stop();
                     self.store.pairing = None;
                     self.player = Player::new();
+                    self.chats = Chats::new();
                     self.save_due = true;
                 }
             },
@@ -257,6 +309,8 @@ impl App {
         self.dirty = true;
         self.link.show(match screen {
             Screen::Music => Topic::Music,
+            Screen::Messages => Topic::Messages,
+            Screen::Chat | Screen::Replies => Topic::Chat(self.chats.current()),
             Screen::Launcher | Screen::Pairing | Screen::Settings => Topic::None,
         });
     }
@@ -270,7 +324,7 @@ impl App {
 mod tests {
     use super::*;
     use crate::link::tests::Phone as Peer;
-    use cmflab_protocol::{Action, PairingCode, PairingKey, Playback, PlayerState};
+    use cmflab_protocol::{Action, ChatLine, PairingCode, PairingKey, Playback, PlayerState, Replies, Text};
 
     const CODE: &str = "123456789012345678901235";
 
@@ -353,6 +407,56 @@ mod tests {
         assert_eq!(Message::decode(sent.as_bytes()), Ok(Message::Command { id: 1, action: Action::Pause }));
         assert!(app.take_tap());
         assert!(!app.take_tap());
+    }
+
+    /// The list with two chats, and the first one open with its text and replies.
+    fn chatting() -> (App, Peer) {
+        let (mut app, mut phone) = playing();
+        app.input(Input::Back, 0);
+        tap(&mut app, launcher::centre_of(Screen::Messages));
+        assert_eq!(Message::decode(phone.hear(send(&mut app)).as_bytes()), Ok(Message::Sync(Topic::Messages)));
+        for (index, chat) in [(0, 40), (1, 41)] {
+            let line = ChatLine { index, count: 2, chat, name: "Zoë", preview: "Ci sei?" };
+            app.receive(phone.say(Message::Chat(line)).as_bytes(), 0);
+        }
+        tap(&mut app, chats::tests::row_centre(0));
+        assert_eq!(Message::decode(phone.hear(send(&mut app)).as_bytes()), Ok(Message::Sync(Topic::Chat(40))));
+        app.receive(phone.say(Message::ChatText { chat: 40, part: 0, parts: 1, text: "Ci sei?" }).as_bytes(), 0);
+        app.receive(phone.say(Message::Replies(Replies::new(&["Sì", "No"]))).as_bytes(), 0);
+        (app, phone)
+    }
+
+    #[test]
+    fn a_reply_goes_to_the_open_chat_with_the_text_on_the_screen() {
+        let (mut app, mut phone) = chatting();
+        tap(&mut app, (cmf_wp2_ui::C, chats::REPLY.y));
+        assert_eq!(app.screen(), Screen::Replies);
+        assert!(app.next_frame(0).is_none(), "still the same chat");
+        tap(&mut app, chats::tests::row_centre(1));
+        assert_eq!(app.screen(), Screen::Chat);
+        let action = Action::Reply { chat: 40, text: Text::of("No") };
+        assert_eq!(Message::decode(phone.hear(send(&mut app)).as_bytes()), Ok(Message::Command { id: 1, action }));
+        assert!(app.next_frame(0).is_none(), "once");
+    }
+
+    #[test]
+    fn a_chat_that_is_gone_closes() {
+        let (mut app, mut phone) = chatting();
+        tap(&mut app, (cmf_wp2_ui::C, chats::REPLY.y));
+        app.receive(phone.say(Message::ChatGone { chat: 40 }).as_bytes(), 0);
+        assert_eq!(app.screen(), Screen::Messages);
+    }
+
+    #[test]
+    fn a_list_that_moves_under_the_finger_does_not_open_another_chat() {
+        let (mut app, mut phone) = chatting();
+        app.input(Input::Back, 0);
+        let (x, y) = chats::tests::row_centre(0);
+        app.input(Input::Down(x, y), 0);
+        let line = ChatLine { index: 0, count: 1, chat: 77, name: "Ugo", preview: "Nuovo" };
+        app.receive(phone.say(Message::Chat(line)).as_bytes(), 0);
+        app.input(Input::Up, 0);
+        assert_eq!(app.chats.current(), 40, "the one that was there when the finger came down");
     }
 
     #[test]
