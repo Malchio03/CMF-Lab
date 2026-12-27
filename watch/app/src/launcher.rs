@@ -1,15 +1,15 @@
 //! The first screen: where to go, and whether the phone is there.
 
 use crate::app::Screen;
-use crate::link::Status;
+use crate::link::{Link, Status};
 use crate::ui::{ACCENT, MUTED, Pill, WARNING, clear, line};
 use cmf_wp2_ui::Surface;
 
-const ENTRIES: [(Screen, &str); 3] =
-    [(Screen::Music, "Music"), (Screen::Messages, "Messages"), (Screen::Settings, "Settings")];
+const ENTRIES: [(Screen, &str); 4] =
+    [(Screen::Music, "Music"), (Screen::Messages, "Messages"), (Screen::Map, "Map"), (Screen::Settings, "Settings")];
 
 fn pill(row: usize) -> Pill {
-    Pill { y: 176 + 74 * row as i32, w: 330, h: 64 }
+    Pill { y: 134 + 70 * row as i32, w: 330, h: 62 }
 }
 
 pub fn entry_at(x: i32, y: i32) -> Option<Screen> {
@@ -18,9 +18,9 @@ pub fn entry_at(x: i32, y: i32) -> Option<Screen> {
 
 pub fn draw(s: &mut impl Surface, status: Status, pressed: Option<Screen>) {
     clear(s);
-    line(s, 62, "CMF Lab", 240, ACCENT);
+    line(s, 40, "CMF Lab", 240, ACCENT);
     let (text, colour) = describe(status);
-    line(s, 96, text, 300, colour);
+    line(s, 68, text, 300, colour);
     for (row, (screen, label)) in ENTRIES.iter().enumerate() {
         pill(row).draw(s, label, "", pressed == Some(*screen));
     }
@@ -33,6 +33,17 @@ pub fn describe(status: Status) -> (&'static str, cmf_wp2_ui::Rgb) {
         Status::NoPhone => ("Phone not connected", WARNING),
         Status::Searching => ("Looking for the phone", MUTED),
         Status::Ready => ("Connected", ACCENT),
+    }
+}
+
+/// The title, or what is wrong with the connection.
+pub fn heading(s: &mut impl Surface, link: &Link, title: &str) {
+    match link.status() {
+        Status::Ready => line(s, 52, title, 240, ACCENT),
+        status => {
+            let (text, colour) = describe(status);
+            line(s, 52, text, 240, colour);
+        }
     }
 }
 

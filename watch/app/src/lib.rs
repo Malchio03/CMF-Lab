@@ -1,4 +1,4 @@
-//! CMF Lab on the watch: one app with a launcher, music, messages and settings, so that they share one pairing.
+//! CMF Lab on the watch: one app with a launcher, music, messages, map and settings, so that they share one pairing.
 //!
 //! [`app`] decides and draws through the SDK's `Surface`; [`link`] keeps the connection; [`run`] connects them to the
 //! watch. Only `run` touches the SDK's `Api`, so everything else runs in ordinary tests on a computer.
@@ -8,6 +8,7 @@ pub mod app;
 mod chats;
 mod launcher;
 pub mod link;
+mod map;
 mod music;
 mod pairing;
 mod settings;

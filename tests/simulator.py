@@ -18,7 +18,7 @@ CODE = cmflab.with_check_digits("1234567890123456789012")
 # Centres of what the tests tap: watch/app/src/{launcher,pairing,music,chats,settings}.rs
 KEYS = {str(d): (133 + 100 * ((d - 1) % 3), 168 + 70 * ((d - 1) // 3)) for d in range(1, 10)} | {"0": (233, 378)}
 PLACES = {
-    "music": (233, 176), "messages": (233, 250), "settings": (233, 324),
+    "music": (233, 134), "messages": (233, 204), "map": (233, 274), "settings": (233, 344),
     "previous": (105, 280), "play": (233, 280), "next": (361, 280),
     "phone": (233, 312),
     "row 1": (233, 126), "row 2": (233, 204), "row 3": (233, 282), "row 4": (233, 360), "reply": (233, 392),
@@ -97,6 +97,11 @@ class Peer:
                     link.sendall(frame.hex().encode() + b"\n")
         except OSError:
             pass  # the test, or the simulator, closed the connection
+
+    def say(self, frames):
+        """What the phone sends by itself."""
+        for frame in frames:
+            self.link.sendall(frame.hex().encode() + b"\n")
 
     def disconnect(self):
         """As a Bluetooth link that drops: the phone forgets its sessions."""

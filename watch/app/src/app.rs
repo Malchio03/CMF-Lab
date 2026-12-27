@@ -2,6 +2,7 @@
 
 use crate::chats::{self, Change, Chats};
 use crate::link::{Link, Sent, Status};
+use crate::map::{self, Map};
 use crate::music::{self, Player};
 use crate::pairing::{self, Entry, Key};
 use crate::settings::{self, Item, Phone};
@@ -20,6 +21,7 @@ pub enum Screen {
     Chat,
     /// The replies to choose from.
     Replies,
+    Map,
     Settings,
 }
 
@@ -55,6 +57,7 @@ pub struct App {
     link: Link,
     player: Player,
     chats: Chats,
+    map: Map,
     entry: Entry,
     pressed: Option<Target>,
     confirm_forget: bool,
@@ -81,6 +84,7 @@ impl App {
             link: Link::new(),
             player: Player::new(),
             chats: Chats::new(),
+            map: Map::new(),
             entry: Entry::new(),
             pressed: None,
             confirm_forget: false,
@@ -136,7 +140,7 @@ impl App {
                     Screen::Pairing => self.open(Screen::Settings),
                     Screen::Chat => self.open(Screen::Messages),
                     Screen::Replies => self.open(Screen::Chat),
-                    Screen::Music | Screen::Messages | Screen::Settings => self.open(Screen::Launcher),
+                    Screen::Music | Screen::Messages | Screen::Map | Screen::Settings => self.open(Screen::Launcher),
                 }
             }
             Input::Hidden => {
@@ -146,6 +150,7 @@ impl App {
             Input::Shown => {
                 self.visible = true;
                 self.dirty = true;
+                self.map = Map::new(); // the user has walked on since
                 self.link.resumed(now);
             }
         }
@@ -164,6 +169,11 @@ impl App {
         let Some(plain) = self.link.receive(bytes, now) else { return };
         match Message::decode(plain.as_bytes()) {
             Ok(Message::Player(state)) => self.player.set(state),
+            Ok(message @ (Message::Directions(_) | Message::Map { .. })) => {
+                if !self.map.take(&message) {
+                    return;
+                }
+            }
             Ok(message) => match self.chats.take(&message) {
                 Change::Nothing => return,
                 Change::Content => {
@@ -224,6 +234,7 @@ impl App {
                 let pressed = if let Some(Target::Answer(index)) = self.pressed { Some(index) } else { None };
                 chats::draw_replies(s, &self.link, &self.chats, pressed);
             }
+            Screen::Map => map::draw(s, &self.link, &self.map),
             Screen::Settings => {
                 let pressed = if let Some(Target::Setting(item)) = self.pressed { Some(item) } else { None };
                 let phone = match (&self.store.pairing, self.confirm_forget) {
@@ -244,6 +255,7 @@ impl App {
             Screen::Messages => self.chats.chat_at(x, y).map(Target::Chat),
             Screen::Chat => (self.chats.can_reply() && chats::REPLY.contains(x, y)).then_some(Target::Reply),
             Screen::Replies => self.chats.reply_at(x, y).map(Target::Answer),
+            Screen::Map => None,
             Screen::Settings => settings::item_at(x, y).map(Target::Setting),
         }
     }
@@ -256,7 +268,7 @@ impl App {
     fn tap(&mut self, target: Target) {
         let confirmed = core::mem::take(&mut self.confirm_forget);
         match target {
-            Target::Open(Screen::Music | Screen::Messages) if self.store.pairing.is_none() => {
+            Target::Open(Screen::Music | Screen::Messages | Screen::Map) if self.store.pairing.is_none() => {
                 self.open(Screen::Pairing);
             }
             Target::Open(screen) => self.open(screen),
@@ -304,6 +316,7 @@ impl App {
 
     fn open(&mut self, screen: Screen) {
         self.screen = screen;
+        self.map = Map::new();
         self.entry = Entry::new(); // half a code must not wait on a watch that lies around
         self.confirm_forget = false;
         self.dirty = true;
@@ -311,6 +324,7 @@ impl App {
             Screen::Music => Topic::Music,
             Screen::Messages => Topic::Messages,
             Screen::Chat | Screen::Replies => Topic::Chat(self.chats.current()),
+            Screen::Map => Topic::Map,
             Screen::Launcher | Screen::Pairing | Screen::Settings => Topic::None,
         });
     }
@@ -324,7 +338,9 @@ impl App {
 mod tests {
     use super::*;
     use crate::link::tests::Phone as Peer;
-    use cmflab_protocol::{Action, ChatLine, PairingCode, PairingKey, Playback, PlayerState, Replies, Text};
+    use cmflab_protocol::{
+        Action, ChatLine, Directions, Navigation, PairingCode, PairingKey, Playback, PlayerState, Replies, Text,
+    };
 
     const CODE: &str = "123456789012345678901235";
 
@@ -457,6 +473,27 @@ mod tests {
         app.receive(phone.say(Message::Chat(line)).as_bytes(), 0);
         app.input(Input::Up, 0);
         assert_eq!(app.chats.current(), 40, "the one that was there when the finger came down");
+    }
+
+    #[test]
+    fn an_old_map_is_not_shown_again() {
+        let (mut app, mut phone) = playing();
+        app.input(Input::Back, 0);
+        tap(&mut app, launcher::centre_of(Screen::Map));
+        assert_eq!(Message::decode(phone.hear(send(&mut app)).as_bytes()), Ok(Message::Sync(Topic::Map)));
+        let mut arrive = |app: &mut App| {
+            let directions = Directions { state: Navigation::Underway, street: "Via Roma", ..Directions::default() };
+            app.receive(phone.say(Message::Directions(directions)).as_bytes(), 0);
+            assert!(app.map.is_known() && app.take_dirty());
+        };
+        arrive(&mut app);
+        app.input(Input::Hidden, 0);
+        app.input(Input::Shown, 300_000);
+        assert!(!app.map.is_known(), "the user has walked on for five minutes");
+        arrive(&mut app);
+        app.input(Input::Back, 0);
+        tap(&mut app, launcher::centre_of(Screen::Map));
+        assert!(!app.map.is_known());
     }
 
     #[test]

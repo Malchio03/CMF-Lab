@@ -31,6 +31,11 @@ CHATS = {
     301: ("Zoë", "Ci vediamo alle otto davanti al cinema? Se piove andiamo da me."),
     302: ("Gruppo di prova", "Ada: chi porta il dolce?\nUgo: io 🍰"),
 }
+# A walk north through a made-up town, 20 m at a time: the street turns right after 120 m. Lines as in the protocol.
+STEP, CORNER, GOAL = 20, 120, 200
+METRES = 1.5  # in a unit of the map
+
+
 REPLIES = ["Sì", "No", "Arrivo tra 5 minuti", "Ti chiamo dopo"]
 
 
@@ -59,6 +64,7 @@ class Phone:
         self.topic, self.chat = "none", None
         self.chats, self.sent = dict(CHATS), []
         self.track, self.playing = 0, True
+        self.walked = 0
 
     def receive(self, data):
         """The frames to send back for one frame from the watch."""
@@ -110,7 +116,37 @@ class Phone:
                 return [cmflab.encode("chat_gone", chat=self.chat)]
             text = self.chats[self.chat][1]
             return [cmflab.encode("chat_text", chat=self.chat, part=0, parts=1, text=text), cmflab.encode("replies", texts=REPLIES)]
+        if self.topic == "map":
+            return self.map()
         return [cmflab.encode("pong")]
+
+    def map(self):
+        left = GOAL - self.walked
+        if left <= 0:
+            return [cmflab.encode("directions", state="arrived", turn="arrive", distance=0, remaining=0, minutes=0, street="Teatro di prova")]
+        corner = CORNER - self.walked
+
+        def line(route, *points):
+            """Points in metres from the user, x to the right and y upwards."""
+            points = [[max(-116, min(116, round(x / METRES))), max(-101, min(40, round(-y / METRES)))] for x, y in points]
+            return {"route": route, "points": points}
+
+        if corner > 0:
+            turn, street = "right", "Via dei Mulini"
+            lines = [line(True, (0, 0), (0, corner), (80, corner)), line(False, (-170, corner), (170, corner)), line(False, (0, -60), (0, 150)),
+                     line(False, (-170, corner - 70), (0, corner - 70), (60, corner - 110)), line(False, (90, corner), (90, -60))]
+        else:
+            corner, turn, street = left, "arrive", "Teatro di prova"
+            lines = [line(True, (0, 0), (0, left)), line(False, (0, -60), (0, 150)), line(False, (-170, 20), (170, 20))]
+        return [
+            cmflab.encode("directions", state="underway", turn=turn, distance=corner, remaining=left, minutes=-(-left // 80), street=street),
+            cmflab.encode("map", part=0, parts=2, lines=lines[:1]), cmflab.encode("map", part=1, parts=2, lines=lines[1:]),
+        ]
+
+    def walk(self):
+        """The frames for the watch after another step."""
+        self.walked += STEP
+        return [self.current.seal(message) for message in self.state()] if self.current and self.topic == "map" else []
 
     def reply(self, body):
         chat, text = int.from_bytes(body[:2], "little"), body[3:].decode()

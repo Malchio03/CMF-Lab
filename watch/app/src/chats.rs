@@ -1,6 +1,6 @@
 //! The messages: the list of chats, one chat, and the replies to choose from.
 
-use crate::launcher::describe;
+use crate::launcher::heading;
 use crate::link::{Link, Notice, Status};
 use crate::ui::{ACCENT, BACKGROUND, BUTTON, MUTED, Pill, TEXT, WARNING, clear, line};
 use cmf_wp2_ui::{C, ONE, Surface, draw as shape, font};
@@ -183,17 +183,6 @@ pub fn draw_replies(s: &mut impl Surface, link: &Link, chats: &Chats, pressed: O
     heading(s, link, chats.open.name.as_str());
     for (row, text) in chats.replies().iter().enumerate() {
         row_pill(row).draw(s, text.as_str(), "", pressed == Some(row));
-    }
-}
-
-/// The title, or what is wrong with the connection.
-fn heading(s: &mut impl Surface, link: &Link, title: &str) {
-    match link.status() {
-        Status::Ready => line(s, 52, title, 240, ACCENT),
-        status => {
-            let (text, colour) = describe(status);
-            line(s, 52, text, 240, colour);
-        }
     }
 }
 

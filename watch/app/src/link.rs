@@ -389,6 +389,11 @@ pub(crate) mod tests {
         (link, phone)
     }
 
+    /// A link with a session, to draw screens with.
+    pub(crate) fn ready() -> Link {
+        connected().0
+    }
+
     fn ordered(link: &mut Link, phone: &mut Phone, action: Action, now: u32) -> u16 {
         link.command(action);
         match Message::decode(phone.hear(send(link, now)).as_bytes()) {

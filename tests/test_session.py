@@ -1,5 +1,7 @@
 """Pairing, music and lost connections, with the real app in the simulator."""
 
+import os
+import pathlib
 import tempfile
 import time
 import unittest
@@ -39,6 +41,25 @@ class SessionTest(unittest.TestCase):
         Peer(watch.port, phone)
         watch.finish()
         self.assertEqual(phone.sent, [("Gruppo di prova", "Arrivo tra 5 minuti")])
+
+    def test_the_map_follows_the_user(self):
+        watch = self.watch(PAIR + f"{tap('map')}; wait 600; shot start; wait 1500; shot turned; wait 1500; shot arrived; b; wait 300", fresh=True)
+        phone = new_phone(self.folder)
+        peer = Peer(watch.port, phone)
+        while phone.topic != "map":
+            time.sleep(0.02)
+        time.sleep(0.8)
+        for pause in (0.1,) * 7 + (1.5,) + (0.1,) * 3:
+            peer.say(phone.walk())
+            time.sleep(pause)
+        watch.finish()
+        self.assertEqual(phone.walked, 220)
+        self.assertEqual(peer.heard[-1][:2], bytes([cmflab.SYNC, cmflab.TOPICS["none"]]), "back in the launcher")
+        shots = {name: (pathlib.Path(self.folder) / f"frames/{name}.png").read_bytes() for name in ("start", "turned", "arrived")}
+        self.assertEqual(len(set(shots.values())), 3)
+        if folder := os.environ.get("SHOTS"):    # to look at them
+            for name, shot in shots.items():
+                (pathlib.Path(folder) / f"map-{name}.png").write_bytes(shot)
 
     def test_a_wrong_code_never_connects(self):
         watch = self.watch(PAIR + "wait 500", fresh=True)
