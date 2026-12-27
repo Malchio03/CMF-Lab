@@ -37,6 +37,9 @@ class WatchSession(
     var topic = Topic.NONE
         private set
 
+    /** What the watch was told last about [topic]. */
+    private var told = emptyList<Message>()
+
     val isOpen get() = current != null
 
     /** The frames that answer this one, in order. Anything that does not come from the paired watch gets none. */
@@ -55,9 +58,15 @@ class WatchSession(
         return seal(answer(message))
     }
 
-    /** The frames that tell the watch about a change, if it is looking at that topic. */
-    fun changed(topic: Topic): List<ByteArray> =
-        if (topic == this.topic && topic != Topic.NONE) seal(state()) else emptyList()
+    /**
+     * The frames that tell the watch about a change, if it is looking at that topic. Android reports many changes that
+     * the watch does not show, such as the position in a track: those cost no radio time.
+     */
+    fun changed(topic: Topic): List<ByteArray> {
+        if (topic != this.topic || topic == Topic.NONE) return emptyList()
+        val before = told
+        return state().takeIf { it != before }?.let(::seal).orEmpty()
+    }
 
     /** The Bluetooth link dropped. A command still queued on the watch must not run when it comes back. */
     fun linkLost() {
@@ -89,7 +98,7 @@ class WatchSession(
     }
 
     private fun state(): List<Message> =
-        features.filter { it.topic == topic }.flatMap(Feature::state).ifEmpty { listOf(Message.Pong) }
+        features.filter { it.topic == topic }.flatMap(Feature::state).ifEmpty { listOf(Message.Pong) }.also { told = it }
 
     private fun seal(messages: List<Message>): List<ByteArray> {
         val channel = current ?: return emptyList()

@@ -48,6 +48,7 @@ class WatchSessionTest {
         assertEquals(listOf(Message.Player(Playback.PLAYING, "One", "Artist")), watch.hear(session.receive(watch.say(Message.Sync(Topic.MUSIC)))))
         music.title = "Two"
         assertEquals(listOf(Message.Player(Playback.PLAYING, "Two", "Artist")), watch.hear(session.changed(Topic.MUSIC)))
+        assertTrue(session.changed(Topic.MUSIC).isEmpty(), "the watch knows it already")
         assertTrue(session.changed(Topic.MAP).isEmpty())
         watch.hear(session.receive(watch.say(Message.Sync(Topic.NONE)))).let { assertEquals(listOf(Message.Pong), it) }
         assertTrue(session.changed(Topic.MUSIC).isEmpty(), "nobody is looking")
