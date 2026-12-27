@@ -1,0 +1,58 @@
+package dev.cmflab.core
+
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import java.util.Locale
+
+class OpenStreetMapTest {
+    @Test
+    fun `a route has its points once and starts with the first turn`() {
+        val route = corner()
+        assertEquals(4, route.points.size)
+        assertEquals(listOf(Step(Turn.RIGHT, "Second Street", 2), Step(Turn.ARRIVE, "", 3)), route.steps)
+        assertEquals(300.0, distance(route.points[0], route.points[2]), 0.5)
+    }
+
+    @Test
+    fun `the published example of the encoding is read`() {
+        // from Google's description, which has five decimals where the routing server uses six
+        val places = OpenStreetMap.polyline("_p~iF~ps|U_ulLnnqC_mqNvxq`@")
+        assertEquals(listOf(Place(3.85, -12.02), Place(4.07, -12.095), Place(4.3252, -12.6453)), places)
+    }
+
+    @Test
+    fun `anything unexpected is no answer`() {
+        for (json in listOf("", "<html>busy</html>", "{}", "[]", """{"code":"NoRoute","routes":[]}""", """{"routes":[{"legs":[]}]}""")) {
+            assertNull(OpenStreetMap.route(json), json)
+            assertNull(OpenStreetMap.streets(json), json)
+        }
+        assertNull(OpenStreetMap.places("{}"))
+        assertNull(OpenStreetMap.route(routeJson(arrayOf("depart", "", "", listOf(start)), arrayOf("arrive", "", "", listOf(start)))))
+        assertNull(OpenStreetMap.route(routeJson(arrayOf("depart", "", "", listOf(start, at(5, 5))))), "it never arrives")
+    }
+
+    @Test
+    fun `streets have a rank`() {
+        fun way(kind: String) = """{"type":"way","tags":{"highway":"$kind"},"geometry":[{"lat":1,"lon":2},{"lat":1.5,"lon":2}]}"""
+        val streets = checkNotNull(OpenStreetMap.streets("""{"elements":[${way("primary")},${way("residential")},${way("path")},${way("new")}]}"""))
+        assertEquals(listOf(0, 1, 2, 2), streets.map { it.rank })
+        assertEquals(listOf(Place(1.0, 2.0), Place(1.5, 2.0)), streets[0].points)
+    }
+
+    @Test
+    fun `requests are the same in every language and escape what the user typed`() {
+        val before = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.ITALY)
+            assertEquals(
+                "https://r/routed-foot/route/v1/foot/9.189980,45.464200;9.200000,45.500000?overview=false&geometries=polyline6&steps=true",
+                OpenStreetMap.routeUrl("https://r", Place(45.4642, 9.18998), Place(45.5, 9.2), Travel.FOOT),
+            )
+        } finally {
+            Locale.setDefault(before)
+        }
+        assertTrue(OpenStreetMap.searchUrl("https://s", "Caffè & co", "it").endsWith("&q=Caff%C3%A8+%26+co"))
+    }
+}

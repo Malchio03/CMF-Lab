@@ -17,6 +17,7 @@ java {
 }
 
 dependencies {
+    compileOnly(libs.json) // Android brings its own
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.json)
     testRuntimeOnly(libs.junit.launcher)

@@ -1,0 +1,110 @@
+package dev.cmflab.core
+
+/** Gets maps and routes. The answers come later, on the thread that asked; null if there is none. */
+interface MapSource {
+    fun route(from: Place, to: Place, travel: Travel, done: (Route?) -> Unit)
+    fun streets(area: Area, done: (List<Street>?) -> Unit)
+}
+
+/** The map screen: takes the user to a destination. Times are milliseconds of any clock that does not jump. */
+class NavigationFeature(private val source: MapSource, private val onChange: () -> Unit) : Feature {
+    /** Everything about one destination. An answer that comes after it has changed belongs to an old trip. */
+    private inner class Trip(val destination: Destination, val travel: Travel) {
+        var follower: RouteFollower? = null
+        var fix: Fix? = null
+        var heading = 0.0
+        var failed = false
+        var asking = false
+        var askAgainAt = Long.MIN_VALUE
+
+        fun moved(fix: Fix, now: Long) {
+            this.fix = fix
+            follower?.moved(fix)
+            heading = follower?.takeIf { !it.isOff }?.heading ?: fix.heading ?: heading
+            if (follower?.hasArrived == true) return
+            if ((follower == null || follower?.isOff == true) && !asking && now >= askAgainAt) {
+                asking = true
+                askAgainAt = now + ROUTE_EVERY_MS
+                source.route(fix.place, destination.place, travel) { answered(it) }
+            }
+            surroundings(fix.place, now)
+        }
+
+        private fun answered(route: Route?) {
+            if (trip != this) return
+            asking = false
+            failed = route == null
+            if (route != null) follower = RouteFollower(route).also { new -> fix?.let(new::moved) }
+            follower?.let { heading = it.heading }
+            onChange()
+        }
+    }
+
+    private var trip: Trip? = null
+    private var streets = emptyList<Street>()
+    private var streetsArea: Area? = null
+    private var streetsAsking = false
+    private var streetsAskAgainAt = Long.MIN_VALUE
+
+    /** Whether positions are of any use now. */
+    val needsPositions get() = trip.let { it != null && it.follower?.hasArrived != true }
+
+    fun go(destination: Destination?, travel: Travel) {
+        trip = destination?.let { Trip(it, travel) }
+        onChange()
+    }
+
+    fun moved(fix: Fix, now: Long) {
+        trip?.moved(fix, now) ?: return
+        onChange()
+    }
+
+    /** New streets when the user comes near the edge of the ones that are there. */
+    private fun surroundings(here: Place, now: Long) {
+        val travel = trip?.travel ?: return
+        val reach = MapSketch.reach(travel)
+        val covered = streetsArea?.let { distance(it.centre, here) + reach <= it.reach } == true
+        if (covered || streetsAsking || now < streetsAskAgainAt) return
+        streetsAsking = true
+        streetsAskAgainAt = now + STREETS_EVERY_MS
+        // twice the view: a new request only every few hundred metres
+        val area = Area(here, STREETS_REACH * reach)
+        source.streets(area) { found ->
+            streetsAsking = false
+            if (found != null) {
+                streets = found
+                streetsArea = area
+                onChange()
+            }
+        }
+    }
+
+    override fun run(action: Action): AckResult? = null
+
+    override fun state(shown: Message.Sync): List<Message>? {
+        if (shown.topic != Topic.MAP) return null
+        val trip = trip ?: return listOf(Message.Directions(Progress.IDLE))
+        val name = trip.destination.name
+        val (follower, fix) = trip.follower to trip.fix
+        if (follower == null || fix == null) {
+            return listOf(Message.Directions(if (trip.failed) Progress.FAILED else Progress.SEARCHING, street = name))
+        }
+        if (follower.hasArrived) return listOf(Message.Directions(Progress.ARRIVED, Turn.ARRIVE, street = name))
+        val (step, metres) = follower.next
+        val directions = Message.Directions(
+            if (follower.isOff) Progress.OFF_ROUTE else Progress.UNDERWAY,
+            step.turn, metres.toInt(), follower.remaining.toLong(), follower.minutes,
+            if (step.turn == Turn.ARRIVE) name else step.street,
+        )
+        val scale = trip.travel.scale
+        val ahead = follower.ahead(2 * MapSketch.reach(trip.travel))
+        return listOf(directions) + MapSketch.draw(fix.place, trip.heading, scale, ahead, streets)
+    }
+
+    private companion object {
+        /** The servers are shared by everybody: rarely, even if the user wanders about. */
+        const val ROUTE_EVERY_MS = 20_000L
+        const val STREETS_EVERY_MS = 30_000L
+        const val STREETS_REACH = 2.0
+    }
+}
