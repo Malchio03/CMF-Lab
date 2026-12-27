@@ -10,10 +10,8 @@ import android.content.pm.PackageManager.PERMISSION_GRANTED
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
-import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
-import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -28,6 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
@@ -38,7 +37,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -52,6 +50,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.SecureFlagPolicy
 import dev.cmflab.core.Message
 import dev.cmflab.core.PairingCode
 import dev.cmflab.core.PairingKey
@@ -96,11 +96,13 @@ private fun CompanionScreen(visits: Int) {
         if (!state.devicesAllowed) {
             DevicePermissions(changed)
         } else {
+            // what is used every day comes before what is set up once
+            if (status != ConnectionStatus.OFF) NavigationCard(store, state.locationAllowed, state.locationOn, changed)
+            if (state.watch != null && state.paired) ConnectionCard(state, status, store, changed)
             WatchCard(state, store, changed)
             if (state.watch != null) PairingCard(state, store, changed)
             if (state.watch != null) AccessCard(state)
             if (state.watch != null && state.notificationsAllowed) MessagesCard(store)
-            if (state.watch != null && state.paired) ConnectionCard(state, status, store, changed)
         }
     }
 }
@@ -113,6 +115,8 @@ private class Setup(
     val paired: Boolean,
     val enabled: Boolean,
     val notificationsAllowed: Boolean,
+    val locationAllowed: Boolean,
+    val locationOn: Boolean,
 ) {
     class Device(val name: String, val address: String)
 
@@ -121,7 +125,10 @@ private class Setup(
             val allowed = context.checkSelfPermission(BLUETOOTH_CONNECT) == PERMISSION_GRANTED
             val bonded = if (allowed) bonded(context) else emptyList()
             val watch = store.watch?.let { address -> bonded.find { it.address == address } ?: Device(address, address) }
-            return Setup(allowed, bonded, watch, store.pairing != null, store.enabled, NotificationAccess.isGranted(context))
+            return Setup(
+                allowed, bonded, watch, store.pairing != null, store.enabled, NotificationAccess.isGranted(context),
+                Locations.isAllowed(context), Locations.isOn(context),
+            )
         }
 
         @SuppressLint("MissingPermission") // the caller checked it
@@ -174,39 +181,39 @@ private fun PairingCard(state: Setup, store: Store, onChange: () -> Unit) {
     // not saved anywhere, also not when the screen turns: only the key derived from it is
     var code by remember { mutableStateOf<PairingCode?>(null) }
     Section(R.string.pairing_title) {
-        val shown = code
-        if (shown == null) {
-            if (state.paired) Text(stringResource(R.string.pairing_done))
-            OutlinedButton({
-                code = PairingCode.random().also { store.pair(PairingKey.of(it)) }
-                store.enabled = true
-                WatchService.restart(context)
-                onChange()
-            }) { Text(stringResource(R.string.pairing_new)) }
-        } else {
-            KeepOutOfScreenshots()
-            Text(
-                shown.digits.chunked(4).chunked(3).joinToString("\n") { it.joinToString("  ") },
-                style = MaterialTheme.typography.headlineSmall,
-                fontFamily = FontFamily.Monospace,
-            )
-            Text(stringResource(R.string.pairing_explanation))
-            Button({ code = null }) { Text(stringResource(R.string.done)) }
-        }
+        if (state.paired) Text(stringResource(R.string.pairing_done))
+        OutlinedButton({
+            code = PairingCode.random().also { store.pair(PairingKey.of(it)) }
+            store.enabled = true
+            WatchService.restart(context)
+            onChange()
+        }) { Text(stringResource(R.string.pairing_new)) }
     }
+    code?.let { CodeDialog(it) { code = null } }
 }
 
-/** While this is shown, screenshots, recordings and the list of recent apps do not contain the screen. */
+/** Only its button closes it: nothing can bring the digits back. They do not appear in screenshots, recordings or the list of recent apps. */
 @Composable
-private fun KeepOutOfScreenshots() {
-    val window = LocalActivity.current?.window ?: return
-    DisposableEffect(window) {
-        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        onDispose { window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
-    }
+private fun CodeDialog(code: PairingCode, onDone: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = {},
+        confirmButton = { Button(onDone) { Text(stringResource(R.string.done)) } },
+        title = { Text(stringResource(R.string.pairing_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Text(
+                    code.digits.chunked(4).chunked(2).joinToString("\n") { it.joinToString("  ") },
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontFamily = FontFamily.Monospace,
+                )
+                Text(stringResource(R.string.pairing_explanation))
+            }
+        },
+        properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn),
+    )
 }
 
-/** Music, and later notifications. Only the system's own settings can grant this. */
+/** For the music and the messages. Only the system's own settings can grant this. */
 @Composable
 private fun AccessCard(state: Setup) {
     val context = LocalContext.current

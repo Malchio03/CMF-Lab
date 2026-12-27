@@ -8,6 +8,7 @@ import androidx.core.content.edit
 import dev.cmflab.core.HelloId
 import dev.cmflab.core.Pairing
 import dev.cmflab.core.PairingKey
+import dev.cmflab.core.Travel
 import java.security.GeneralSecurityException
 import java.security.KeyStore
 import javax.crypto.Cipher
@@ -47,6 +48,16 @@ class Store(private val context: Context) {
     var quickReplies: List<String>
         get() = preferences.getString("quick_replies", null)?.lines() ?: context.resources.getStringArray(R.array.quick_replies).toList()
         set(value) = preferences.edit { putString("quick_replies", value.joinToString("\n") { it.replace("\n", " ") }) }
+
+    var travel: Travel
+        get() = Travel.entries.find { it.name == preferences.getString("travel", null) } ?: Travel.FOOT
+        set(value) = preferences.edit { putString("travel", value.name) }
+
+    fun server(server: MapServer): String = preferences.getString("server_${server.name}", null) ?: server.standard
+
+    /** An empty [address] brings the usual server back. */
+    fun setServer(server: MapServer, address: String) =
+        preferences.edit { putString("server_${server.name}", address.trim().trimEnd('/').ifEmpty { null }) }
 
     /** Counts the pairings. The newest HELLO is stored per pairing, so that a service that is stopping cannot write
      * the one of the old watch key over the new pairing, which would then refuse the watch. */

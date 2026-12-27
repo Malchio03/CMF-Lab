@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Only the simulator transport needs the network here. -->
+<!-- The tests answer in the place of the map servers, without a certificate. Release builds only talk HTTPS. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <uses-permission android:name="android.permission.INTERNET" />
+    <application android:usesCleartextTraffic="true" />
 </manifest>

@@ -3,7 +3,7 @@ package dev.cmflab.core
 /** Gets maps and routes. The answers come later, on the thread that asked; null if there is none. */
 interface MapSource {
     fun route(from: Place, to: Place, travel: Travel, done: (Route?) -> Unit)
-    fun streets(area: Area, done: (List<Street>?) -> Unit)
+    fun streets(area: Area, travel: Travel, done: (List<Street>?) -> Unit)
 }
 
 /** The map screen: takes the user to a destination. Times are milliseconds of any clock that does not jump. */
@@ -18,6 +18,8 @@ class NavigationFeature(private val source: MapSource, private val onChange: () 
         var askAgainAt = Long.MIN_VALUE
 
         fun moved(fix: Fix, now: Long) {
+            // in a tunnel or a building the phone guesses; a guess must not lead to another route
+            if (fix.accuracy > VAGUE && follower != null) return
             this.fix = fix
             follower?.moved(fix)
             heading = follower?.takeIf { !it.isOff }?.heading ?: fix.heading ?: heading
@@ -69,7 +71,7 @@ class NavigationFeature(private val source: MapSource, private val onChange: () 
         streetsAskAgainAt = now + STREETS_EVERY_MS
         // twice the view: a new request only every few hundred metres
         val area = Area(here, STREETS_REACH * reach)
-        source.streets(area) { found ->
+        source.streets(area, travel) { found ->
             streetsAsking = false
             if (found != null) {
                 streets = found
@@ -81,18 +83,24 @@ class NavigationFeature(private val source: MapSource, private val onChange: () 
 
     override fun run(action: Action): AckResult? = null
 
+    val destination get() = trip?.destination
+
+    val progress: Progress
+        get() {
+            val trip = trip ?: return Progress.IDLE
+            val follower = trip.follower ?: return if (trip.failed) Progress.FAILED else Progress.SEARCHING
+            return if (follower.hasArrived) Progress.ARRIVED else if (follower.isOff) Progress.OFF_ROUTE else Progress.UNDERWAY
+        }
+
     override fun state(shown: Message.Sync): List<Message>? {
         if (shown.topic != Topic.MAP) return null
         val trip = trip ?: return listOf(Message.Directions(Progress.IDLE))
         val name = trip.destination.name
         val (follower, fix) = trip.follower to trip.fix
-        if (follower == null || fix == null) {
-            return listOf(Message.Directions(if (trip.failed) Progress.FAILED else Progress.SEARCHING, street = name))
-        }
-        if (follower.hasArrived) return listOf(Message.Directions(Progress.ARRIVED, Turn.ARRIVE, street = name))
+        if (follower == null || fix == null || follower.hasArrived) return listOf(Message.Directions(progress, street = name))
         val (step, metres) = follower.next
         val directions = Message.Directions(
-            if (follower.isOff) Progress.OFF_ROUTE else Progress.UNDERWAY,
+            progress,
             step.turn, metres.toInt(), follower.remaining.toLong(), follower.minutes,
             if (step.turn == Turn.ARRIVE) name else step.street,
         )
@@ -105,6 +113,9 @@ class NavigationFeature(private val source: MapSource, private val onChange: () 
         /** The servers are shared by everybody: rarely, even if the user wanders about. */
         const val ROUTE_EVERY_MS = 20_000L
         const val STREETS_EVERY_MS = 30_000L
+
+        /** Metres. A position this inexact says nothing about the side of the street. */
+        const val VAGUE = 60.0
         const val STREETS_REACH = 2.0
     }
 }

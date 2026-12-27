@@ -5,9 +5,14 @@
 
     <!-- the watch -->
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <!-- the way to a destination: position, and the servers with the map -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.INTERNET" />
     <!-- keeping the connection while the app is not on the screen -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
@@ -33,7 +38,7 @@
         <service
             android:name=".WatchService"
             android:exported="false"
-            android:foregroundServiceType="connectedDevice" />
+            android:foregroundServiceType="connectedDevice|location" />
 
         <!-- Bound by Android only, after the user allowed it in the settings: media sessions and notifications -->
         <service

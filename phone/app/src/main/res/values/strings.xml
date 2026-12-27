@@ -42,6 +42,29 @@
         <item>I\'ll call you later</item>
     </string-array>
 
+    <string name="navigation_title">Navigation</string>
+    <string name="navigation_permission">To show the way on the watch, CMF Lab needs the precise position, only while you are on a trip.</string>
+    <string name="navigation_explanation">The way is found by public servers of the OpenStreetMap community. They receive what you search for, where you are and where you go.</string>
+    <string name="navigation_where">Address or place, with the town</string>
+    <string name="navigation_search">Search</string>
+    <string name="navigation_failed">The server did not answer. Try again in a while.</string>
+    <string name="navigation_nothing">Nothing found.</string>
+    <string name="travel_foot">On foot</string>
+    <string name="travel_bike">Bike</string>
+    <string name="travel_car">Car</string>
+    <string name="trip_searching">Finding the way</string>
+    <string name="trip_underway">On the way: open Map on the watch</string>
+    <string name="trip_off_route">Off the route, looking for another way</string>
+    <string name="trip_arrived">Arrived</string>
+    <string name="trip_failed">No way found. Trying again soon.</string>
+    <string name="trip_location_off">Location is turned off on this phone</string>
+    <string name="trip_end">End</string>
+    <string name="trip_notification">Showing the way on the watch</string>
+    <string name="servers">Servers</string>
+    <string name="server_search">Search (Nominatim)</string>
+    <string name="server_routing">Routes (OSRM)</string>
+    <string name="server_streets">Streets (Overpass)</string>
+
     <string name="connection_title">Connection</string>
     <string name="start">Start</string>
     <string name="stop">Stop</string>

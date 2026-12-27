@@ -13,7 +13,7 @@ class NavigationFeatureTest {
             routes += done
         }
 
-        override fun streets(area: Area, done: (List<Street>?) -> Unit) {
+        override fun streets(area: Area, travel: Travel, done: (List<Street>?) -> Unit) {
             streets += done
         }
     }
@@ -41,7 +41,7 @@ class NavigationFeatureTest {
         walk(50, 300, 60_000)
         assertEquals("Station", directions().street)
         walk(195, 300, 90_000)
-        assertEquals(listOf(Message.Directions(Progress.ARRIVED, Turn.ARRIVE, street = "Station")), shown())
+        assertEquals(listOf(Message.Directions(Progress.ARRIVED, street = "Station")), shown())
         assertFalse(navigation.needsPositions)
     }
 
@@ -57,6 +57,16 @@ class NavigationFeatureTest {
         assertEquals(2, routes.size)
         routes.last()(null)
         assertEquals(Progress.OFF_ROUTE, directions().state, "the old route is better than none")
+    }
+
+    @Test
+    fun `a guess in a tunnel is not a wrong turn`() {
+        navigation.go(station, Travel.FOOT)
+        walk(0, 0, 0)
+        routes.last()(corner())
+        for (second in 1..30L) navigation.moved(Fix(at(400, 0), 300.0), second * 1000)
+        assertEquals(Progress.UNDERWAY, directions().state)
+        assertEquals(1, routes.size)
     }
 
     @Test

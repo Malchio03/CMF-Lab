@@ -10,13 +10,21 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager.PERMISSION_GRANTED
 import android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+import android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
+import android.os.SystemClock
 import android.service.notification.StatusBarNotification
 import android.util.Log
+import dev.cmflab.core.Destination
+import dev.cmflab.core.Fix
 import dev.cmflab.core.MessagesFeature
 import dev.cmflab.core.MusicFeature
+import dev.cmflab.core.NavigationFeature
+import dev.cmflab.core.Place
+import dev.cmflab.core.Progress
+import dev.cmflab.core.Travel
 import dev.cmflab.core.WatchSession
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -31,6 +39,9 @@ enum class ConnectionStatus(val text: Int) {
     OPEN(R.string.status_open),
     UNSUPPORTED(R.string.status_unsupported),
 }
+
+/** Where the user is going, for the companion's own screen. */
+data class TripStatus(val name: String, val progress: Progress)
 
 /**
  * Keeps the connection while the companion is not on the screen. A foreground service, because Android stops ordinary
@@ -48,7 +59,12 @@ class WatchService : Service(), Transport.Listener, NotificationAccess.Observer 
     private lateinit var store: Store
     private lateinit var media: MediaSessions
     private lateinit var conversations: Conversations
+    private lateinit var navigation: NavigationFeature
+    private lateinit var locations: Locations
     private var hasAccess = false
+
+    /** Main thread: whether Android was told that this service uses the position. */
+    private var locating = false
 
     override fun onCreate() {
         super.onCreate()
@@ -60,29 +76,47 @@ class WatchService : Service(), Transport.Listener, NotificationAccess.Observer 
         this.thread = thread
         handler = Handler(thread.looper)
         store = Store(this)
+        navigation = NavigationFeature(MapServers(store) { handler.post(it) }, ::navigated)
+        locations = Locations(this, handler, ::moved)
         val generation = store.generation
         session = store.pairing?.let { WatchSession(it, features()) { id -> store.remember(generation, id) } }
         media = MediaSessions(this, handler, ::changed)
         conversations = Conversations(this, ::changed)
         transport = createTransport(this, handler, store, this)
-        startForeground(NOTIFICATION, notification(ConnectionStatus.CONNECTING), FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+        showInForeground(ConnectionStatus.CONNECTING)
         handler.post(transport::start)
         NotificationAccess.observe(this)
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int) = START_STICKY
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (thread != null && intent?.action == TRIP) {
+            val (destination, travel) = readTrip(intent)
+            // Now, while the companion is on the screen: a service that starts to use the position later may not.
+            locating = destination != null && Locations.isAllowed(this)
+            showInForeground(status.value)
+            handler.post { navigation.go(destination, travel) }
+        }
+        return START_STICKY // without the trip, which is not stored anywhere
+    }
+
+    private fun showInForeground(status: ConnectionStatus) {
+        val types = FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or if (locating) FOREGROUND_SERVICE_TYPE_LOCATION else 0
+        startForeground(NOTIFICATION, notification(status), types)
+    }
 
     override fun onDestroy() {
         NotificationAccess.ignore(this)
         thread?.let {
             handler.post {
                 if (hasAccess) media.stop()
+                locations.follow(false)
                 transport.stop()
                 it.quitSafely()
             }
         }
         thread = null
         status.value = ConnectionStatus.OFF
+        currentTrip.value = null
         super.onDestroy()
     }
 
@@ -121,8 +155,26 @@ class WatchService : Service(), Transport.Listener, NotificationAccess.Observer 
         session?.changed()?.let(transport::send)
     }
 
+    private fun moved(fix: Fix) = navigation.moved(fix, SystemClock.elapsedRealtime())
+
+    private fun navigated() {
+        changed()
+        val needed = navigation.needsPositions
+        locations.follow(needed)
+        val trip = navigation.destination?.let { TripStatus(it.name, navigation.progress) }
+        mainExecutor.execute {
+            if (thread == null) return@execute
+            currentTrip.value = trip
+            if (locating && !needed) {
+                locating = false
+                showInForeground(status.value)
+            }
+        }
+    }
+
     private fun features() = listOf(
         MusicFeature { media.players },
+        navigation,
         MessagesFeature(store::quickReplies) { if (store.showMessages) conversations.chats else emptyList() },
     )
 
@@ -148,6 +200,7 @@ class WatchService : Service(), Transport.Listener, NotificationAccess.Observer 
             .setSmallIcon(R.drawable.ic_watch)
             .setContentTitle(getString(status.text))
             .setContentIntent(PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE))
+            .setContentText(if (locating) getString(R.string.trip_notification) else null)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .build()
@@ -159,7 +212,30 @@ class WatchService : Service(), Transport.Listener, NotificationAccess.Observer 
         private const val NOTIFICATION = 1
         private val status = MutableStateFlow(ConnectionStatus.OFF)
 
+        private val currentTrip = MutableStateFlow<TripStatus?>(null)
+        private const val TRIP = "trip"
+
         val connection: StateFlow<ConnectionStatus> = status.asStateFlow()
+        val trip: StateFlow<TripStatus?> = currentTrip.asStateFlow()
+
+        /** Shows the way on the watch. To be called while the companion is on the screen. */
+        fun go(context: Context, destination: Destination, travel: Travel) {
+            context.startService(
+                Intent(context, WatchService::class.java).setAction(TRIP).putExtra("name", destination.name)
+                    .putExtra("latitude", destination.place.latitude).putExtra("longitude", destination.place.longitude)
+                    .putExtra("travel", travel.name),
+            )
+        }
+
+        fun endTrip(context: Context) {
+            context.startService(Intent(context, WatchService::class.java).setAction(TRIP))
+        }
+
+        private fun readTrip(intent: Intent): Pair<Destination?, Travel> {
+            val travel = Travel.valueOf(intent.getStringExtra("travel") ?: return null to Travel.FOOT)
+            val place = Place(intent.getDoubleExtra("latitude", 0.0), intent.getDoubleExtra("longitude", 0.0))
+            return Destination(intent.getStringExtra("name").orEmpty(), place) to travel
+        }
 
         /** Starts the connection if the user wants it and everything it needs is there. */
         fun startIfWanted(context: Context) {

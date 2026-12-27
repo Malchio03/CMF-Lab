@@ -17,17 +17,54 @@ import threading
 ROOT = pathlib.Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
 
-from tests.simulator import CODE, Watch, connect, tap, typed  # noqa: E402
+from tests.simulator import CODE, Watch, cmflab, connect, tap, typed  # noqa: E402
 
 APK = ROOT / "phone/app/build/outputs/apk"
 PACKAGE = "dev.cmflab.companion"
 PAIR = f"wait 200; {tap('music')}; {typed(CODE)}; wait 2500"
-# test class -> what the finger does on the watch once Android has connected
+# test class -> what the finger does on the watch once Android has connected, and what the phone has to say, in this order
 SCENARIOS = {
-    "PairingTest": f"{PAIR}; wait 2000",
-    "MusicTest": f"{PAIR}; {tap('music')}; wait 1500; shot music; {tap('next')}; wait 1500; shot next; {tap('play')}; wait 1500; shot paused",
-    "MessagesTest": f"{PAIR}; {tap('messages')}; wait 1500; shot list; {tap('row 2')}; wait 1500; shot chat; {tap('reply')}; wait 400; shot replies; {tap('row 3')}; wait 1500; shot sent",
+    "PairingTest": (f"{PAIR}; wait 2000", ["pong"]),
+    "MusicTest": (
+        f"{PAIR}; {tap('music')}; wait 1500; shot music; {tap('next')}; wait 1500; shot next; {tap('play')}; wait 1500; shot paused",
+        ["player", "ack"],
+    ),
+    "MessagesTest": (
+        f"{PAIR}; {tap('messages')}; wait 1500; shot list; {tap('row 2')}; wait 1500; shot chat; {tap('reply')}; wait 400; shot replies; {tap('row 3')}; wait 1500; shot sent",
+        ["chat", "chat text", "replies", "ack"],
+    ),
+    "NavigationTest": (
+        f"{PAIR}; {tap('map')}; " + "; ".join(f"wait 2000; shot map{i}" for i in range(14)),
+        ["directions underway", "map", "directions off_route", "directions arrived"],
+    ),
 }
+KINDS = {
+    cmflab.ACK: "ack", cmflab.PONG: "pong", cmflab.PLAYER: "player", cmflab.CHAT: "chat", cmflab.CHAT_TEXT: "chat text",
+    cmflab.REPLIES: "replies", cmflab.DIRECTIONS: "directions", cmflab.MAP: "map",
+}
+
+
+class Listener:
+    """Reads what the phone says to the watch: this script knows the code, so it can follow the encryption."""
+
+    def __init__(self):
+        self.key = cmflab.pairing_key(CODE)
+        self.hello, self.channel, self.said = None, None, []
+
+    def hear(self, frame):
+        if cmflab.read_hello(self.key, frame):
+            self.hello = frame
+        elif frame[:4] == cmflab.MAGIC + bytes([cmflab.VERSION, cmflab.WELCOME]) and self.hello:
+            to_phone, to_watch = cmflab.session_keys(self.key, self.hello, frame[4:20])
+            self.channel = cmflab.Channel(to_phone, to_watch)
+        elif self.channel and (plain := self.channel.open(frame)):
+            kind = KINDS[plain[0]]
+            state = next((f" {name}" for name, code in cmflab.NAVIGATION.items() if code == plain[1]), "") if kind == "directions" else ""
+            self.said.append(kind + state)
+
+    def said_in_order(self, expected):
+        first = [self.said.index(kind) if kind in self.said else None for kind in expected]
+        return None not in first and first == sorted(first)
 
 
 def adb(*arguments):
@@ -46,32 +83,37 @@ def instrument(*arguments):
     return "\nOK (" in output
 
 
-def bridge(server, folder, script, watches):
+def bridge(server, folder, script, watches, listener):
     """Starts the watch when Android connects, however long the emulator took, and passes the lines on."""
     phone, _ = server.accept()
     watches.append(watch := Watch(folder, script, fresh=True))
     link = connect(watch.port)
     for source, target in ((phone, link), (link, phone)):
-        threading.Thread(target=forward, args=(source, target), daemon=True).start()
+        threading.Thread(target=forward, args=(source, target, listener), daemon=True).start()
 
 
-def forward(source, target):
+def forward(source, target, listener):
     try:
-        while data := source.recv(4096):
-            target.sendall(data)
+        for line in source.makefile("rb"):
+            listener.hear(bytes.fromhex(line.decode()))
+            target.sendall(line)
         target.shutdown(socket.SHUT_WR)
     except OSError:
         pass  # one of the two ended
 
 
-def run_scenario(name, script):
-    watches = []
+def run_scenario(name, script, expected):
+    watches, listener = [], Listener()
     with tempfile.TemporaryDirectory() as folder, socket.create_server(("127.0.0.1", 0)) as server:
-        threading.Thread(target=bridge, args=(server, folder, script, watches), daemon=True).start()
+        threading.Thread(target=bridge, args=(server, folder, script, watches, listener), daemon=True).start()
         try:
             # 10.0.2.2 is this computer, seen from the emulator
             address = f"10.0.2.2:{server.getsockname()[1]}"
-            return instrument("-e", "class", f"{PACKAGE}.{name}", "-e", "simulator", address, "-e", "code", CODE)
+            passed = instrument("-e", "class", f"{PACKAGE}.{name}", "-e", "simulator", address, "-e", "code", CODE)
+            if not listener.said_in_order(expected):
+                print(f"{name}: expected {expected}, the phone said {listener.said}")
+                return False
+            return passed
         finally:
             for watch in watches:
                 watch.stop()
@@ -83,8 +125,9 @@ def main():
     subprocess.run([ROOT / "scripts/sim", "cmflab", "--help"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     adb("install", "-r", str(APK / "debug/app-debug.apk"))
     adb("install", "-r", str(APK / "androidTest/debug/app-debug-androidTest.apk"))
-    passed = [instrument("-e", "notClass", ",".join(f"{PACKAGE}.{name}" for name in SCENARIOS))]
-    passed += [run_scenario(name, script) for name, script in SCENARIOS.items()]
+    wanted = sys.argv[1:] or SCENARIOS    # names of tests, to run only those
+    passed = [] if sys.argv[1:] else [instrument("-e", "notClass", ",".join(f"{PACKAGE}.{name}" for name in SCENARIOS))]
+    passed += [run_scenario(name, *SCENARIOS[name]) for name in wanted]
     sys.exit(0 if all(passed) else 1)
 
 

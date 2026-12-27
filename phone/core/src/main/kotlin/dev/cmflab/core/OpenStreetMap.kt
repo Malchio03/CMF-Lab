@@ -8,7 +8,8 @@ import java.util.Locale
 /** How the user travels. [path] is the name of the profile on the routing server, [scale] the metres in a unit of the map. */
 enum class Travel(val path: String, val scale: Double) { FOOT("foot", 1.5), BIKE("bike", 3.0), CAR("car", 4.0) }
 
-data class Destination(val name: String, val place: Place)
+/** [name] is short enough for the watch; [address] tells places with the same name apart. */
+data class Destination(val name: String, val place: Place, val address: String = name)
 
 /** Something to do on the way. It happens at the point number [at] of the route. */
 data class Step(val turn: Turn, val street: String, val at: Int)
@@ -40,9 +41,9 @@ object OpenStreetMap {
     fun streetsUrl(server: String) = "$server/api/interpreter"
 
     /** The body of the request, a form. */
-    fun streetsForm(area: Area): String {
+    fun streetsForm(area: Area, travel: Travel): String {
         val box = with(area) { String.format(Locale.ROOT, "%.5f,%.5f,%.5f,%.5f", south, west, north, east) }
-        val kinds = RANKS.keys.joinToString("|")
+        val kinds = RANKS.filterKeys { travel.uses(it) }.keys.joinToString("|")
         // pavements and crossings run beside streets that are drawn already
         return "data=" + encoded("""[out:json][timeout:20];way[highway~"^($kinds)$"][footway!~"^(sidewalk|crossing)$"]($box);out tags geom qt;""")
     }
@@ -52,7 +53,10 @@ object OpenStreetMap {
         val places = org.json.JSONArray(json)
         List(places.length()) {
             val place = places.getJSONObject(it)
-            Destination(place.getString("display_name"), Place(place.getDouble("lat"), place.getDouble("lon")))
+            val address = place.getString("display_name")
+            // a house has no name; its address begins with the number and the street
+            val name = place.optString("name").ifEmpty { address.split(", ").take(2).joinToString(" ") }
+            Destination(name, Place(place.getDouble("lat"), place.getDouble("lon")), address)
         }
     }
 
@@ -135,6 +139,13 @@ object OpenStreetMap {
         val name = step.optString("name").ifEmpty { step.optString("ref") }
         val exit = step.getJSONObject("maneuver").optInt("exit")
         return listOf(if (exit > 0) "($exit)" else "", name).filter(String::isNotEmpty).joinToString(" ")
+    }
+
+    /** What helps to find the way; the area grows with the speed, and so would the answer. */
+    private fun Travel.uses(kind: String) = when (this) {
+        Travel.FOOT -> true
+        Travel.BIKE -> kind != "footway"
+        Travel.CAR -> RANKS.getValue(kind) < 2
     }
 
     private fun encoded(text: String) = URLEncoder.encode(text, "UTF-8")

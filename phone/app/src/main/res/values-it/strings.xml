@@ -40,6 +40,29 @@
         <item>Ti chiamo dopo</item>
     </string-array>
 
+    <string name="navigation_title">Navigazione</string>
+    <string name="navigation_permission">Per mostrare la strada sull\'orologio, CMF Lab ha bisogno della posizione precisa, solo durante un tragitto.</string>
+    <string name="navigation_explanation">Il percorso è calcolato da server pubblici della comunità OpenStreetMap. Ricevono ciò che cerchi, dove sei e dove vai.</string>
+    <string name="navigation_where">Indirizzo o luogo, con la città</string>
+    <string name="navigation_search">Cerca</string>
+    <string name="navigation_failed">Il server non ha risposto. Riprova tra un po\'.</string>
+    <string name="navigation_nothing">Nessun risultato.</string>
+    <string name="travel_foot">A piedi</string>
+    <string name="travel_bike">Bici</string>
+    <string name="travel_car">Auto</string>
+    <string name="trip_searching">Cerco la strada</string>
+    <string name="trip_underway">In viaggio: apri Map sull\'orologio</string>
+    <string name="trip_off_route">Fuori percorso, cerco un\'altra strada</string>
+    <string name="trip_arrived">Arrivato</string>
+    <string name="trip_failed">Nessuna strada trovata. Riprovo tra poco.</string>
+    <string name="trip_location_off">La posizione è disattivata su questo telefono</string>
+    <string name="trip_end">Termina</string>
+    <string name="trip_notification">Mostro la strada sull\'orologio</string>
+    <string name="servers">Server</string>
+    <string name="server_search">Ricerca (Nominatim)</string>
+    <string name="server_routing">Percorsi (OSRM)</string>
+    <string name="server_streets">Strade (Overpass)</string>
+
     <string name="connection_title">Collegamento</string>
     <string name="start">Avvia</string>
     <string name="stop">Ferma</string>

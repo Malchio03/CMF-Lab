@@ -34,6 +34,14 @@ class OpenStreetMapTest {
     }
 
     @Test
+    fun `places have a short name and the whole address`() {
+        fun place(name: String, address: String) = """{"lat":"45.1","lon":"9.2","name":"$name","display_name":"$address"}"""
+        val (theatre, house) = checkNotNull(OpenStreetMap.places("[${place("Teatro", "Teatro, Piazza Uno, Prova")},${place("", "5, Via Due, Prova, Italia")}]"))
+        assertEquals(Destination("Teatro", Place(45.1, 9.2), "Teatro, Piazza Uno, Prova"), theatre)
+        assertEquals("5 Via Due", house.name)
+    }
+
+    @Test
     fun `streets have a rank`() {
         fun way(kind: String) = """{"type":"way","tags":{"highway":"$kind"},"geometry":[{"lat":1,"lon":2},{"lat":1.5,"lon":2}]}"""
         val streets = checkNotNull(OpenStreetMap.streets("""{"elements":[${way("primary")},${way("residential")},${way("path")},${way("new")}]}"""))
@@ -53,6 +61,10 @@ class OpenStreetMapTest {
         } finally {
             Locale.setDefault(before)
         }
+        val area = Area(Place(45.0, 9.0), 1000.0)
+        assertTrue("footway" in OpenStreetMap.streetsForm(area, Travel.FOOT))
+        assertTrue("path" in OpenStreetMap.streetsForm(area, Travel.BIKE))
+        assertTrue("path" !in OpenStreetMap.streetsForm(area, Travel.CAR))
         assertTrue(OpenStreetMap.searchUrl("https://s", "Caffè & co", "it").endsWith("&q=Caff%C3%A8+%26+co"))
     }
 }
