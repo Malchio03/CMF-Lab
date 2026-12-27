@@ -21,9 +21,11 @@ from tests.simulator import CODE, Watch, connect, tap, typed  # noqa: E402
 
 APK = ROOT / "phone/app/build/outputs/apk"
 PACKAGE = "dev.cmflab.companion"
+PAIR = f"wait 200; {tap('music')}; {typed(CODE)}; wait 2500"
 # test class -> what the finger does on the watch once Android has connected
 SCENARIOS = {
-    "SimulatedWatchTest": f"wait 200; {tap('music')}; {typed(CODE)}; wait 12000",
+    "PairingTest": f"{PAIR}; wait 2000",
+    "MusicTest": f"{PAIR}; {tap('music')}; wait 1500; shot music; {tap('next')}; wait 1500; shot next; {tap('play')}; wait 1500; shot paused",
 }
 
 
@@ -72,6 +74,8 @@ def run_scenario(name, script):
         finally:
             for watch in watches:
                 watch.stop()
+            if shots := os.environ.get("SHOTS"):    # a folder for the watch's screenshots
+                shutil.copytree(f"{folder}/frames", f"{shots}/{name}", dirs_exist_ok=True)
 
 
 def main():

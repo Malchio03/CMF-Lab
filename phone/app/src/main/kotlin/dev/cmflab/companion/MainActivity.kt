@@ -5,9 +5,11 @@ import android.Manifest.permission.POST_NOTIFICATIONS
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothManager
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager.PERMISSION_GRANTED
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -91,6 +93,7 @@ private fun CompanionScreen(visits: Int) {
         } else {
             WatchCard(state, store, changed)
             if (state.watch != null) PairingCard(state, store, changed)
+            if (state.watch != null) AccessCard(state)
             if (state.watch != null && state.paired) ConnectionCard(state, status, store, changed)
         }
     }
@@ -103,6 +106,7 @@ private class Setup(
     val watch: Device?,
     val paired: Boolean,
     val enabled: Boolean,
+    val notificationsAllowed: Boolean,
 ) {
     class Device(val name: String, val address: String)
 
@@ -111,7 +115,7 @@ private class Setup(
             val allowed = context.checkSelfPermission(BLUETOOTH_CONNECT) == PERMISSION_GRANTED
             val bonded = if (allowed) bonded(context) else emptyList()
             val watch = store.watch?.let { address -> bonded.find { it.address == address } ?: Device(address, address) }
-            return Setup(allowed, bonded, watch, store.pairing != null, store.enabled)
+            return Setup(allowed, bonded, watch, store.pairing != null, store.enabled, NotificationAccess.isGranted(context))
         }
 
         @SuppressLint("MissingPermission") // the caller checked it
@@ -193,6 +197,21 @@ private fun KeepOutOfScreenshots() {
     DisposableEffect(window) {
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         onDispose { window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
+    }
+}
+
+/** Music, and later notifications. Only the system's own settings can grant this. */
+@Composable
+private fun AccessCard(state: Setup) {
+    val context = LocalContext.current
+    Section(R.string.access_title) {
+        Text(stringResource(if (state.notificationsAllowed) R.string.access_granted else R.string.access_explanation))
+        OutlinedButton({
+            context.startActivity(
+                Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
+                    .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, NotificationAccess.component(context).flattenToString()),
+            )
+        }) { Text(stringResource(R.string.access_open)) }
     }
 }
 

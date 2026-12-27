@@ -25,6 +25,11 @@
     <string name="pairing_new">Nuovo codice</string>
     <string name="done">Fatto</string>
 
+    <string name="access_title">Musica</string>
+    <string name="access_explanation">Per mostrare e controllare la musica, Android richiede l\'accesso alle notifiche per CMF Lab. Se l\'interruttore è grigio, apri la pagina dell\'app nelle impostazioni, tocca il menu e scegli “Consenti impostazioni con limitazioni”.</string>
+    <string name="access_granted">CMF Lab può controllare i lettori di questo telefono.</string>
+    <string name="access_open">Apri le impostazioni</string>
+
     <string name="connection_title">Collegamento</string>
     <string name="start">Avvia</string>
     <string name="stop">Ferma</string>

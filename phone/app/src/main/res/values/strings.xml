@@ -27,6 +27,11 @@
     <string name="pairing_new">New code</string>
     <string name="done">Done</string>
 
+    <string name="access_title">Music</string>
+    <string name="access_explanation">To show and control what is playing, Android wants you to give CMF Lab access to notifications. If the switch is grey, open the app\'s page in the settings, tap the menu and choose “Allow restricted settings”.</string>
+    <string name="access_granted">CMF Lab can control the players of this phone.</string>
+    <string name="access_open">Open the settings</string>
+
     <string name="connection_title">Connection</string>
     <string name="start">Start</string>
     <string name="stop">Stop</string>

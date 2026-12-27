@@ -14,6 +14,8 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
 import android.util.Log
+import dev.cmflab.core.MusicFeature
+import dev.cmflab.core.Topic
 import dev.cmflab.core.WatchSession
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -36,12 +38,14 @@ enum class ConnectionStatus(val text: Int) {
  * One thread, [thread], owns the session and the transport, so neither needs locks. What the user sees is changed on the
  * main thread, where the service also ends: nothing can be shown after its end.
  */
-class WatchService : Service(), Transport.Listener {
+class WatchService : Service(), Transport.Listener, NotificationAccess.Observer {
     private var thread: HandlerThread? = null
     private lateinit var handler: Handler
     private lateinit var transport: Transport
     private var session: WatchSession? = null
     private var link = LinkState.CONNECTING
+    private lateinit var media: MediaSessions
+    private var hasAccess = false
 
     override fun onCreate() {
         super.onCreate()
@@ -55,16 +59,20 @@ class WatchService : Service(), Transport.Listener {
         val store = Store(this)
         val generation = store.generation
         session = store.pairing?.let { WatchSession(it, features()) { id -> store.remember(generation, id) } }
+        media = MediaSessions(this, handler) { changed(Topic.MUSIC) }
         transport = createTransport(this, handler, store, this)
         startForeground(NOTIFICATION, notification(ConnectionStatus.CONNECTING), FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
         handler.post(transport::start)
+        NotificationAccess.observe(this)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int) = START_STICKY
 
     override fun onDestroy() {
+        NotificationAccess.ignore(this)
         thread?.let {
             handler.post {
+                if (hasAccess) media.stop()
                 transport.stop()
                 it.quitSafely()
             }
@@ -88,7 +96,17 @@ class WatchService : Service(), Transport.Listener {
         publish()
     }
 
-    private fun features() = emptyList<dev.cmflab.core.Feature>()
+    override fun onAccess(access: NotificationAccess?) {
+        handler.post {
+            if (hasAccess) media.stop()
+            hasAccess = access != null
+            if (hasAccess) media.start()
+        }
+    }
+
+    private fun changed(topic: Topic) = session?.changed(topic)?.let(transport::send)
+
+    private fun features() = listOf(MusicFeature { media.players })
 
     private fun publish() {
         val now = when (link) {

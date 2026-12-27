@@ -1,0 +1,61 @@
+package dev.cmflab.companion
+
+import android.media.MediaMetadata
+import android.media.session.MediaSession
+import android.media.session.PlaybackState
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.util.concurrent.CopyOnWriteArrayList
+
+/** On the watch: pair, open Music, "next", then the middle button, which is "pause" only if it knows that music plays. */
+@RunWith(AndroidJUnit4::class)
+class MusicTest : WatchTest() {
+    private val asked = CopyOnWriteArrayList<String>()
+    private lateinit var session: MediaSession
+
+    @After
+    fun release() = session.release()
+
+    @Test
+    fun theWatchControlsAMediaSession() {
+        session = player()
+        allowNotificationAccess()
+        WatchService.startIfWanted(context)
+        waitUntil("two commands") { asked.size >= 2 }
+        Thread.sleep(500) // a doubled command would arrive now
+        assertEquals(listOf("next", "pause"), asked.toList())
+    }
+
+    /** A player like any other, as far as the system can tell. */
+    private fun player() = MediaSession(context, "test").apply {
+        setCallback(object : MediaSession.Callback() {
+            override fun onPlay() = did("play", PlaybackState.STATE_PLAYING)
+            override fun onPause() = did("pause", PlaybackState.STATE_PAUSED)
+            override fun onSkipToNext() {
+                title("Second Song")
+                did("next", PlaybackState.STATE_PLAYING)
+            }
+        }, android.os.Handler(context.mainLooper))
+        title("First Song")
+        playing(PlaybackState.STATE_PLAYING)
+        isActive = true
+    }
+
+    private fun MediaSession.did(what: String, state: Int) {
+        playing(state)
+        asked += what
+    }
+
+    private fun MediaSession.title(title: String) = setMetadata(
+        MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, title)
+            .putString(MediaMetadata.METADATA_KEY_ARTIST, "Test Artist").build(),
+    )
+
+    private fun MediaSession.playing(state: Int) = setPlaybackState(
+        PlaybackState.Builder().setState(state, 0, 1f)
+            .setActions(PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_SKIP_TO_NEXT).build(),
+    )
+}
