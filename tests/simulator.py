@@ -39,6 +39,16 @@ def free_port():
         return s.getsockname()[1]
 
 
+def connect(port):
+    """A connection to a simulator that is perhaps still starting."""
+    for _ in range(300):
+        try:
+            return socket.create_connection(("127.0.0.1", port))
+        except ConnectionRefusedError:
+            time.sleep(0.02)
+    raise AssertionError("the simulator did not start")
+
+
 class Watch:
     """One run of the simulated watch. `script` uses the simulator's commands (scripts/sim cmflab --help)."""
 
@@ -49,6 +59,11 @@ class Watch:
         command = [program, "--headless", "--realtime", "--tcp", str(self.port),
                    "--store", self.folder, "--frames", self.folder / "frames", "--do", script]
         self.process = subprocess.Popen(command + (["--fresh"] if fresh else []), stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+
+    def stop(self):
+        """Also ends a watch that a failed test left running."""
+        self.process.kill()
+        self.process.communicate()
 
     def finish(self):
         output, _ = self.process.communicate(timeout=60)
@@ -68,13 +83,7 @@ class Peer:
         self.connect()
 
     def connect(self):
-        for _ in range(300):
-            try:
-                self.link = socket.create_connection(("127.0.0.1", self.port))
-                break
-            except ConnectionRefusedError:
-                time.sleep(0.02)
-        assert self.link, "the simulator did not start"
+        self.link = connect(self.port)
         self.thread = threading.Thread(target=self.serve, args=(self.link,), daemon=True)
         self.thread.start()
 

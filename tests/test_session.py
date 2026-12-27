@@ -15,8 +15,13 @@ class SessionTest(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.folder = folder.name
 
+    def watch(self, script, fresh=False):
+        watch = Watch(self.folder, script, fresh)
+        self.addCleanup(watch.stop)
+        return watch
+
     def test_pairing_then_music(self):
-        watch = Watch(self.folder, PAIR + f"{tap('music')}; wait 900; shot music; {tap('next')}; wait 900; {tap('play')}; wait 900; b; wait 200; b", fresh=True)
+        watch = self.watch(PAIR + f"{tap('music')}; wait 900; shot music; {tap('next')}; wait 900; {tap('play')}; wait 900; b; wait 200; b", fresh=True)
         phone = new_phone(self.folder)
         peer = Peer(watch.port, phone)
         log = watch.finish()
@@ -28,7 +33,7 @@ class SessionTest(unittest.TestCase):
         self.assertNotIn(b"First Light", air)
 
     def test_a_wrong_code_never_connects(self):
-        watch = Watch(self.folder, PAIR + "wait 500", fresh=True)
+        watch = self.watch(PAIR + "wait 500", fresh=True)
         phone = new_phone(self.folder)
         phone.pairing.key = bytes(32)
         peer = Peer(watch.port, phone)
@@ -38,12 +43,12 @@ class SessionTest(unittest.TestCase):
 
     def test_a_restart_uses_the_stored_key_and_a_new_epoch(self):
         phone = new_phone(self.folder)
-        first = Watch(self.folder, PAIR, fresh=True)
+        first = self.watch(PAIR, fresh=True)
         Peer(first.port, phone)
         first.finish()
         self.assertEqual(phone.pairing.last[0], 1)
         # the first HELLO may find nobody listening yet; the next one is 3 s later
-        second = Watch(self.folder, f"wait 3600; {tap('music')}; wait 800")
+        second = self.watch(f"wait 3600; {tap('music')}; wait 800")
         peer = Peer(second.port, phone)
         second.finish()
         self.assertEqual(phone.pairing.last[0], 2)
@@ -51,7 +56,7 @@ class SessionTest(unittest.TestCase):
 
     def test_a_command_given_while_the_link_is_down_never_runs(self):
         script = PAIR + f"{tap('music')}; wait 700; {tap('next')}; wait 1500; {tap('play')}; wait 400; shot asked; wait 4200; shot unknown; wait 1200"
-        watch = Watch(self.folder, script, fresh=True)
+        watch = self.watch(script, fresh=True)
         phone = new_phone(self.folder)
         peer = Peer(watch.port, phone)
         while not peer.commands():

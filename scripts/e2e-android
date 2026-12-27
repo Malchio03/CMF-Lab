@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+"""Tests the Android companion on an emulator, talking to the real watch app in the SDK's simulator on this computer.
+
+Needs a running emulator (never a phone: the test replaces the companion's pairing) and the built APKs:
+    cd phone && ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
+"""
+
+import os
+import pathlib
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+
+ROOT = pathlib.Path(__file__).parent.parent
+sys.path.insert(0, str(ROOT))
+
+from tests.simulator import CODE, Watch, connect, tap, typed  # noqa: E402
+
+APK = ROOT / "phone/app/build/outputs/apk"
+PACKAGE = "dev.cmflab.companion"
+# test class -> what the finger does on the watch once Android has connected
+SCENARIOS = {
+    "SimulatedWatchTest": f"wait 200; {tap('music')}; {typed(CODE)}; wait 12000",
+}
+
+
+def adb(*arguments):
+    sdk = os.environ.get("ANDROID_HOME") or pathlib.Path.home() / "Library/Android/sdk"
+    program = shutil.which("adb") or f"{sdk}/platform-tools/adb"
+    done = subprocess.run([program, "-e", *arguments], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    if done.returncode:
+        sys.exit(f"adb {arguments[0]} failed: {done.stdout}")
+    return done.stdout
+
+
+def instrument(*arguments):
+    output = adb("shell", "am", "instrument", "-w", *arguments, f"{PACKAGE}.test/androidx.test.runner.AndroidJUnitRunner")
+    print(output.strip())
+    # `am instrument` ends with 0 also when tests fail
+    return "\nOK (" in output
+
+
+def bridge(server, folder, script, watches):
+    """Starts the watch when Android connects, however long the emulator took, and passes the lines on."""
+    phone, _ = server.accept()
+    watches.append(watch := Watch(folder, script, fresh=True))
+    link = connect(watch.port)
+    for source, target in ((phone, link), (link, phone)):
+        threading.Thread(target=forward, args=(source, target), daemon=True).start()
+
+
+def forward(source, target):
+    try:
+        while data := source.recv(4096):
+            target.sendall(data)
+        target.shutdown(socket.SHUT_WR)
+    except OSError:
+        pass  # one of the two ended
+
+
+def run_scenario(name, script):
+    watches = []
+    with tempfile.TemporaryDirectory() as folder, socket.create_server(("127.0.0.1", 0)) as server:
+        threading.Thread(target=bridge, args=(server, folder, script, watches), daemon=True).start()
+        try:
+            # 10.0.2.2 is this computer, seen from the emulator
+            address = f"10.0.2.2:{server.getsockname()[1]}"
+            return instrument("-e", "class", f"{PACKAGE}.{name}", "-e", "simulator", address, "-e", "code", CODE)
+        finally:
+            for watch in watches:
+                watch.stop()
+
+
+def main():
+    subprocess.run([ROOT / "scripts/sim", "cmflab", "--help"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    adb("install", "-r", str(APK / "debug/app-debug.apk"))
+    adb("install", "-r", str(APK / "androidTest/debug/app-debug-androidTest.apk"))
+    passed = [instrument("-e", "notClass", ",".join(f"{PACKAGE}.{name}" for name in SCENARIOS))]
+    passed += [run_scenario(name, script) for name, script in SCENARIOS.items()]
+    sys.exit(0 if all(passed) else 1)
+
+
+main()
