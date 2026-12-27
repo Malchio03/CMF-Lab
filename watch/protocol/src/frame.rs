@@ -1,21 +1,30 @@
-use crate::MAX_LEN;
+use crate::{MAX_LEN, PLAIN_MAX};
 
-/// One encoded message, ready for `Api::send`.
+/// A few bytes kept without allocation.
 #[derive(Clone, Copy, Debug)]
-pub struct Frame {
-    bytes: [u8; MAX_LEN],
+pub struct Bytes<const N: usize> {
+    bytes: [u8; N],
     len: usize,
 }
 
-impl Frame {
+/// What travels over the radio, ready for `Api::send`.
+pub type Frame = Bytes<MAX_LEN>;
+/// An encoded [`Message`](crate::Message), before encryption.
+pub type Plain = Bytes<PLAIN_MAX>;
+
+impl<const N: usize> Bytes<N> {
     pub(crate) fn new() -> Self {
-        Frame { bytes: [0; MAX_LEN], len: 0 }
+        Bytes { bytes: [0; N], len: 0 }
     }
 
-    // Callers stay within MAX_LEN by construction: see the assertion in lib.rs.
+    // Callers stay within N by construction: see the assertions in lib.rs and message.rs.
     pub(crate) fn push(&mut self, data: &[u8]) {
         self.bytes[self.len..self.len + data.len()].copy_from_slice(data);
         self.len += data.len();
+    }
+
+    pub(crate) fn as_mut_bytes(&mut self) -> &mut [u8] {
+        &mut self.bytes[..self.len]
     }
 
     pub fn as_bytes(&self) -> &[u8] {

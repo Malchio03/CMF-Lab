@@ -2,7 +2,8 @@
 
 use crate::text::Text;
 use crate::view;
-use cmflab_protocol::{ARTIST_MAX, Action, Frame, Message, Playback, PlayerState, TITLE_MAX};
+use cmflab_protocol::Frame;
+use cmflab_protocol::v1::{ARTIST_MAX, Action, Message, Playback, PlayerState, TITLE_MAX};
 
 /// How often the watch asks for a session while it has none.
 pub const HELLO_EVERY_MS: u32 = 3000;

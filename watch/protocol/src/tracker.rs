@@ -89,9 +89,9 @@ mod tests {
         let mut tracker = CommandTracker::new();
         tracker.sent(1, Action::Next);
         tracker.sent(2, Action::Pause);
-        assert!(tracker.acknowledged(2, AckResult::NoPlayer));
+        assert!(tracker.acknowledged(2, AckResult::NoTarget));
         assert_eq!(tracker.outcome(1), Some(Outcome::Pending));
-        assert_eq!(tracker.outcome(2), Some(Outcome::Confirmed(AckResult::NoPlayer)));
+        assert_eq!(tracker.outcome(2), Some(Outcome::Confirmed(AckResult::NoTarget)));
     }
 
     #[test]

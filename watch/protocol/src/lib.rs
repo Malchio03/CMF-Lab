@@ -1,21 +1,44 @@
-//! Messages between a CMF Lab watch app and the phone. The specification is `protocol/README.md`.
+//! Pairing, encryption and messages between the CMF Lab watch app and the phone. The specification is
+//! `protocol/README.md`.
+//!
+//! - [`PairingCode`] and [`PairingKey`]: the secret both sides share.
+//! - [`Greeting`] and [`answer`]: the handshake that opens a session.
+//! - [`Channel`]: encrypts, decrypts and refuses replays within a session.
+//! - [`Message`]: what the encrypted bytes mean.
+//! - [`CommandTracker`]: what became of the commands that were sent.
 //!
 //! No allocation and no panics on any input: the bytes come from a radio that anyone in range can write to.
 #![cfg_attr(not(test), no_std)]
 
+mod channel;
 mod frame;
+mod handshake;
 mod message;
+mod pairing;
 mod tracker;
+pub mod v1;
 
-pub use frame::Frame;
-pub use message::{AckResult, Action, DecodeError, Message, Playback, PlayerState};
+pub use channel::{Channel, OpenError};
+pub use frame::{Bytes, Frame, Plain};
+pub use handshake::{Greeting, HelloId, NONCE_LEN, answer, read_hello};
+pub use message::{AckResult, Action, DecodeError, Message, Playback, PlayerState, Topic};
+pub use pairing::{CODE_LEN, CodeError, PairingCode, PairingKey};
 pub use tracker::{CommandTracker, Outcome, TRACKED_MAX, Tracked};
 
 /// Longest app message the SDK carries (`cmf_wp2_app::MSG_MAX`).
 pub const MAX_LEN: usize = 128;
-pub const HEADER_LEN: usize = 10;
-pub const TITLE_MAX: usize = 64;
-pub const ARTIST_MAX: usize = 48;
+/// Clear bytes at the start of an encrypted frame: magic, version, type and counter.
+pub const HEADER_LEN: usize = 8;
+/// Authentication tag, in every kind of frame.
+pub const TAG_LEN: usize = 16;
+/// What is left for a message once it is encrypted.
+pub const PLAIN_MAX: usize = MAX_LEN - HEADER_LEN - TAG_LEN;
+pub const TITLE_MAX: usize = 60;
+pub const ARTIST_MAX: usize = 40;
 
-// The longest message, a STATE with full texts, has to fit in one frame.
-const _: () = assert!(HEADER_LEN + 3 + TITLE_MAX + ARTIST_MAX <= MAX_LEN);
+const MAGIC: [u8; 2] = *b"CL";
+const VERSION: u8 = 2;
+
+const HELLO: u8 = 0x01;
+const SEALED: u8 = 0x02;
+const WELCOME: u8 = 0x81;

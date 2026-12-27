@@ -3,6 +3,9 @@ target/
 build/
 *.wp2app
 
+# Python
+__pycache__/
+
 # Simulator logs, stored app data and screenshots
 runs/
 

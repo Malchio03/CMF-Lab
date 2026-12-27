@@ -1,13 +1,27 @@
-use crate::{ARTIST_MAX, Frame, HEADER_LEN, TITLE_MAX};
+//! What the encrypted bytes mean. Encryption has already refused strangers, but a decoder still trusts nothing: the
+//! other side may run a different version, or have a bug.
 
-const MAGIC: [u8; 2] = *b"CL";
-const VERSION: u8 = 1;
+use crate::{ARTIST_MAX, PLAIN_MAX, Plain, TITLE_MAX};
 
-const HELLO: u8 = 0x01;
+const SYNC: u8 = 0x01;
 const COMMAND: u8 = 0x02;
-const WELCOME: u8 = 0x81;
-const ACK: u8 = 0x82;
-const STATE: u8 = 0x83;
+const PING: u8 = 0x03;
+const ACK: u8 = 0x81;
+const PONG: u8 = 0x82;
+const PLAYER: u8 = 0x83;
+
+// The longest message, a PLAYER with full texts, has to fit.
+const _: () = assert!(1 + 1 + 1 + TITLE_MAX + 1 + ARTIST_MAX <= PLAIN_MAX);
+
+/// What the watch shows, so that the phone sends that and nothing else.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Topic {
+    /// Nothing the phone has to feed: the launcher, the settings.
+    None = 0,
+    Music = 1,
+    Messages = 2,
+    Map = 3,
+}
 
 /// What the user asked for. There is no toggle: see "Delivery rules" in the specification.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -22,7 +36,8 @@ pub enum Action {
 pub enum AckResult {
     Done = 0,
     Unsupported = 1,
-    NoPlayer = 2,
+    /// Nothing to act on: no player, or the conversation is gone.
+    NoTarget = 2,
     Failed = 3,
 }
 
@@ -44,20 +59,23 @@ pub struct PlayerState<'a> {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Message<'a> {
-    Hello,
-    Command { session: u32, id: u16, action: Action },
-    Welcome { session: u32 },
-    Ack { session: u32, id: u16, result: AckResult },
-    State { session: u32, state: PlayerState<'a> },
+    /// Watch to phone: send me the present state of this topic, then its changes.
+    Sync(Topic),
+    /// Watch to phone.
+    Command { id: u16, action: Action },
+    /// Watch to phone: are you still there?
+    Ping,
+    /// Phone to watch.
+    Ack { id: u16, result: AckResult },
+    /// Phone to watch.
+    Pong,
+    /// Phone to watch.
+    Player(PlayerState<'a>),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DecodeError {
-    TooShort,
-    BadMagic,
-    UnsupportedVersion,
     UnknownKind,
-    BadSession,
     BadId,
     BadLength,
     BadValue,
@@ -66,80 +84,64 @@ pub enum DecodeError {
 
 impl<'a> Message<'a> {
     /// Texts longer than the protocol allows are cut at a character boundary.
-    pub fn encode(&self) -> Frame {
+    pub fn encode(&self) -> Plain {
+        let mut out = Plain::new();
         match *self {
-            Message::Hello => header(HELLO, 0, 0),
-            Message::Command { session, id, action } => with_byte(header(COMMAND, session, id), action as u8),
-            Message::Welcome { session } => header(WELCOME, session, 0),
-            Message::Ack { session, id, result } => with_byte(header(ACK, session, id), result as u8),
-            Message::State { session, state } => {
-                let mut frame = with_byte(header(STATE, session, 0), state.playback as u8);
-                push_text(&mut frame, state.title, TITLE_MAX);
-                push_text(&mut frame, state.artist, ARTIST_MAX);
-                frame
+            Message::Sync(topic) => out.push(&[SYNC, topic as u8]),
+            Message::Command { id, action } => {
+                out.push(&[COMMAND]);
+                out.push(&id.to_le_bytes());
+                out.push(&[action as u8]);
+            }
+            Message::Ping => out.push(&[PING]),
+            Message::Ack { id, result } => {
+                out.push(&[ACK]);
+                out.push(&id.to_le_bytes());
+                out.push(&[result as u8]);
+            }
+            Message::Pong => out.push(&[PONG]),
+            Message::Player(state) => {
+                out.push(&[PLAYER, state.playback as u8]);
+                push_text(&mut out, state.title, TITLE_MAX);
+                push_text(&mut out, state.artist, ARTIST_MAX);
             }
         }
+        out
     }
 
     pub fn decode(bytes: &'a [u8]) -> Result<Self, DecodeError> {
-        let (head, payload) = bytes.split_at_checked(HEADER_LEN).ok_or(DecodeError::TooShort)?;
-        if head[..2] != MAGIC {
-            return Err(DecodeError::BadMagic);
-        }
-        if head[2] != VERSION {
-            return Err(DecodeError::UnsupportedVersion);
-        }
-        let kind = head[3];
-        let session = u32::from_le_bytes([head[4], head[5], head[6], head[7]]);
-        let id = u16::from_le_bytes([head[8], head[9]]);
-
-        if !matches!(kind, HELLO | COMMAND | WELCOME | ACK | STATE) {
-            return Err(DecodeError::UnknownKind);
-        }
-        if (kind == HELLO) != (session == 0) {
-            return Err(DecodeError::BadSession);
-        }
-        if matches!(kind, COMMAND | ACK) != (id != 0) {
-            return Err(DecodeError::BadId);
-        }
-
-        let mut payload = Reader(payload);
-        let message = match kind {
-            HELLO => Message::Hello,
-            COMMAND => Message::Command { session, id, action: action(payload.byte()?)? },
-            WELCOME => Message::Welcome { session },
-            ACK => Message::Ack { session, id, result: ack_result(payload.byte()?)? },
-            _ => Message::State {
-                session,
-                state: PlayerState {
-                    playback: playback(payload.byte()?)?,
-                    title: payload.text(TITLE_MAX)?,
-                    artist: payload.text(ARTIST_MAX)?,
-                },
-            },
+        let mut bytes = Reader(bytes);
+        let message = match bytes.byte()? {
+            SYNC => Message::Sync(topic(bytes.byte()?)?),
+            COMMAND => Message::Command { id: bytes.id()?, action: action(bytes.byte()?)? },
+            PING => Message::Ping,
+            ACK => Message::Ack { id: bytes.id()?, result: ack_result(bytes.byte()?)? },
+            PONG => Message::Pong,
+            PLAYER => Message::Player(PlayerState {
+                playback: playback(bytes.byte()?)?,
+                title: bytes.text(TITLE_MAX)?,
+                artist: bytes.text(ARTIST_MAX)?,
+            }),
+            _ => return Err(DecodeError::UnknownKind),
         };
-        if payload.0.is_empty() { Ok(message) } else { Err(DecodeError::BadLength) }
+        if bytes.0.is_empty() { Ok(message) } else { Err(DecodeError::BadLength) }
     }
 }
 
-fn header(kind: u8, session: u32, id: u16) -> Frame {
-    let mut frame = Frame::new();
-    frame.push(&MAGIC);
-    frame.push(&[VERSION, kind]);
-    frame.push(&session.to_le_bytes());
-    frame.push(&id.to_le_bytes());
-    frame
-}
-
-fn with_byte(mut frame: Frame, byte: u8) -> Frame {
-    frame.push(&[byte]);
-    frame
-}
-
-fn push_text(frame: &mut Frame, text: &str, max: usize) {
+fn push_text(out: &mut Plain, text: &str, max: usize) {
     let text = &text[..text.floor_char_boundary(max)];
-    frame.push(&[text.len() as u8]);
-    frame.push(text.as_bytes());
+    out.push(&[text.len() as u8]);
+    out.push(text.as_bytes());
+}
+
+fn topic(byte: u8) -> Result<Topic, DecodeError> {
+    Ok(match byte {
+        0 => Topic::None,
+        1 => Topic::Music,
+        2 => Topic::Messages,
+        3 => Topic::Map,
+        _ => return Err(DecodeError::BadValue),
+    })
 }
 
 fn action(byte: u8) -> Result<Action, DecodeError> {
@@ -156,7 +158,7 @@ fn ack_result(byte: u8) -> Result<AckResult, DecodeError> {
     Ok(match byte {
         0 => AckResult::Done,
         1 => AckResult::Unsupported,
-        2 => AckResult::NoPlayer,
+        2 => AckResult::NoTarget,
         3 => AckResult::Failed,
         _ => return Err(DecodeError::BadValue),
     })
@@ -171,7 +173,7 @@ fn playback(byte: u8) -> Result<Playback, DecodeError> {
     })
 }
 
-/// Takes fields off the front of a payload; running past the end is `BadLength`.
+/// Takes fields off the front of a message; running past the end is `BadLength`.
 struct Reader<'a>(&'a [u8]);
 
 impl<'a> Reader<'a> {
@@ -183,6 +185,14 @@ impl<'a> Reader<'a> {
 
     fn byte(&mut self) -> Result<u8, DecodeError> {
         Ok(self.take(1)?[0])
+    }
+
+    fn id(&mut self) -> Result<u16, DecodeError> {
+        let bytes = self.take(2)?;
+        match u16::from_le_bytes([bytes[0], bytes[1]]) {
+            0 => Err(DecodeError::BadId),
+            id => Ok(id),
+        }
     }
 
     fn text(&mut self, max: usize) -> Result<&'a str, DecodeError> {
@@ -197,45 +207,36 @@ impl<'a> Reader<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::MAX_LEN;
 
     #[test]
     fn long_texts_are_cut_at_a_character_boundary() {
-        // 63 one-byte characters, then a two-byte one that would end at byte 65
-        let title = "a".repeat(63) + "è";
+        // one byte short of the limit, then a two-byte character
+        let title = "a".repeat(TITLE_MAX - 1) + "è";
         let artist = "b".repeat(100);
         let state = PlayerState { playback: Playback::Playing, title: &title, artist: &artist };
-        let frame = Message::State { session: 7, state }.encode();
+        let plain = Message::Player(state).encode();
 
-        let Ok(Message::State { state, .. }) = Message::decode(frame.as_bytes()) else { panic!("not a state") };
-        assert_eq!(state.title, "a".repeat(63));
+        let Ok(Message::Player(state)) = Message::decode(plain.as_bytes()) else { panic!("not a player") };
+        assert_eq!(state.title, "a".repeat(TITLE_MAX - 1));
         assert_eq!(state.artist, "b".repeat(ARTIST_MAX));
-    }
-
-    #[test]
-    fn the_longest_state_fits_in_one_frame() {
-        let (title, artist) = ("t".repeat(TITLE_MAX), "a".repeat(ARTIST_MAX));
-        let state = PlayerState { playback: Playback::Paused, title: &title, artist: &artist };
-        assert!(Message::State { session: 1, state }.encode().as_bytes().len() <= MAX_LEN);
     }
 
     #[test]
     fn every_truncation_of_a_message_is_refused() {
         let state = PlayerState { playback: Playback::Playing, title: "Title", artist: "Artist" };
-        let frame = Message::State { session: 1, state }.encode();
-        let bytes = frame.as_bytes();
-        for len in 0..bytes.len() {
-            assert!(Message::decode(&bytes[..len]).is_err(), "{len} bytes were accepted");
+        let plain = Message::Player(state).encode();
+        for len in 0..plain.as_bytes().len() {
+            assert!(Message::decode(&plain.as_bytes()[..len]).is_err(), "{len} bytes were accepted");
         }
     }
 
     #[test]
     fn changing_any_single_byte_never_panics() {
         let state = PlayerState { playback: Playback::Playing, title: "Perché", artist: "Mina" };
-        let frame = Message::State { session: 1, state }.encode();
-        for at in 0..frame.as_bytes().len() {
+        let plain = Message::Player(state).encode();
+        for at in 0..plain.as_bytes().len() {
             for value in 0..=u8::MAX {
-                let mut bytes = frame.as_bytes().to_vec();
+                let mut bytes = plain.as_bytes().to_vec();
                 bytes[at] = value;
                 let _ = Message::decode(&bytes);
             }

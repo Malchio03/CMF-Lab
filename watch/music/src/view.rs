@@ -2,7 +2,7 @@
 
 use crate::remote::{Button, Link, Notice, Remote};
 use cmf_wp2_ui::{C, ONE, Rgb, SIZE, Surface, color, draw as shape, font};
-use cmflab_protocol::{Action, Playback};
+use cmflab_protocol::v1::{Action, Playback};
 
 const BACKGROUND: Rgb = color::BLACK;
 const TEXT: Rgb = color::WHITE;
@@ -138,7 +138,7 @@ pub(crate) fn centre_of(button: Button) -> (i32, i32) {
 mod tests {
     use super::*;
     use cmf_wp2_ui::Fb;
-    use cmflab_protocol::{Message, PlayerState};
+    use cmflab_protocol::v1::{Message, PlayerState};
 
     #[test]
     fn button_areas_do_not_overlap() {
