@@ -4,7 +4,7 @@
 flowchart LR
     subgraph watch [Watch, Rust]
         run[run: the SDK's Api] --> app[app: screens, taps, storage]
-        app --> screens[launcher, pairing, music, settings: drawing]
+        app --> screens[launcher, pairing, music, chats, settings: drawing]
         app --> link[link: session, commands, timeouts]
         link --> codec[cmflab-protocol: encryption, messages]
     end
@@ -75,6 +75,18 @@ MetroList and all others with one piece of code, and needs no account, key or ne
 "notification access" permission, which Android asks for before one app may see the sessions of another. The watch shows
 the player that can be heard, or else the one used last. A command that the session does not offer, such as skipping an
 advertisement, is answered with "unsupported" instead of being tried.
+
+### Messages come from notifications
+
+WhatsApp has no interface for other apps on the phone, and its web protocol is private. What Android supports is the
+notification: `MessagingStyle` holds the last messages of a chat, and the reply button accepts a text through
+`RemoteInput`, as a car or a watch would send it. The consequences are visible to the user: only chats with a
+notification appear, a chat disappears when it is read on the phone, and "handed to the messenger" is all that CMF Lab
+knows about a reply.
+
+A reply to the wrong person is the worst thing this app can do. A chat therefore has a number that never moves to
+another one, a tap remembers the chat and not the row, and the reply carries the words that were on the screen. Showing
+messages is off until the user turns it on, because the access to notifications may have been given for the music.
 
 ### Commands run at most once
 

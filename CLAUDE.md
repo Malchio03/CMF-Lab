@@ -20,8 +20,8 @@ Read `README.md`, `docs/architecture.md` and `protocol/README.md` first. This fi
 | 2 | Watch app: launcher, pairing, music, settings | Done |
 | 3 | Android companion: core, BLE, background service | Done, BLE itself never run |
 | 4 | Music: MediaSession | Done, not tried with Spotify and MetroList |
-| 5 | WhatsApp: notifications and quick replies | Next |
-| 6 | Navigation: OpenStreetMap, route, GPS, directions | |
+| 5 | WhatsApp: notifications and quick replies | Done, not tried with WhatsApp itself |
+| 6 | Navigation: OpenStreetMap, route, GPS, directions | Next |
 | 7 | End-to-end tests, GitHub Actions, documentation, license proposal | |
 
 ## Decisions that are easy to forget
@@ -40,6 +40,9 @@ Read `README.md`, `docs/architecture.md` and `protocol/README.md` first. This fi
   `SimulatorTransport` (debug builds only, watch address `sim:10.0.2.2:port`).
 - Compose BOM 2026.09.00 is the newest that compiles with platform 37.0; later ones want 37.1.
 - The newest HELLO is stored per pairing `generation`, so a service that is stopping cannot spoil a new pairing.
+- The state of a screen never takes more than 4 messages: the SDK's incoming queue holds 4.
+- Debug builds also treat their own notifications as a messenger's, for `MessagesTest`.
+- Emoji are drawn as a box: the SDK's font has none, and the watch's own font is a vendor file.
 - `scripts/e2e-android` with `SHOTS=folder` keeps the watch's screenshots.
 - Commits alternate the `Co-Authored-By` line between the owner (name and noreply address from the local Git
   configuration) and Claude. The owner asked for it.
