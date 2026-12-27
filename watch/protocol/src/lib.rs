@@ -21,7 +21,10 @@ mod tracker;
 pub use channel::{Channel, OpenError};
 pub use frame::{Bytes, Frame, Plain};
 pub use handshake::{Greeting, HelloId, NONCE_LEN, answer, read_hello};
-pub use message::{AckResult, Action, ChatLine, DecodeError, Message, Playback, PlayerState, Replies, Topic};
+pub use message::{
+    AckResult, Action, ChatLine, DecodeError, Directions, Lines, Message, Navigation, Playback, PlayerState, Replies,
+    Topic, Turn,
+};
 pub use pairing::{CODE_LEN, CodeError, PairingCode, PairingKey};
 pub use text::Text;
 pub use tracker::{CommandTracker, Outcome, TRACKED_MAX, Tracked};
@@ -45,6 +48,10 @@ pub const TEXT_MAX: usize = 96;
 pub const PARTS_MAX: usize = 2;
 pub const REPLIES_MAX: usize = 4;
 pub const REPLY_MAX: usize = 24;
+pub const STREET_MAX: usize = 48;
+/// The map comes in at most so many parts, of at most [`LINES_MAX`] bytes.
+pub const MAP_PARTS_MAX: usize = 3;
+pub const LINES_MAX: usize = PLAIN_MAX - 3;
 
 const MAGIC: [u8; 2] = *b"CL";
 const VERSION: u8 = 2;

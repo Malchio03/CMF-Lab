@@ -172,6 +172,300 @@
      "cccccccccccccccccccccccc",
      "dddddddddddddddddddddddd"
     ]
+   },
+   {
+    "name": "no destination",
+    "hex": "870000000000000000000000",
+    "kind": "directions",
+    "state": "idle",
+    "turn": "straight",
+    "distance": 0,
+    "remaining": 0,
+    "minutes": 0,
+    "street": ""
+   },
+   {
+    "name": "under way",
+    "hex": "870204780070110100410015566961204e69636f6cc3b2205461727461676c6961",
+    "kind": "directions",
+    "state": "underway",
+    "turn": "slight_right",
+    "distance": 120,
+    "remaining": 70000,
+    "minutes": 65,
+    "street": "Via Nicolò Tartaglia"
+   },
+   {
+    "name": "longest directions",
+    "hex": "870309ffffffffffffffff30737373737373737373737373737373737373737373737373737373737373737373737373737373737373737373737373",
+    "kind": "directions",
+    "state": "off_route",
+    "turn": "arrive",
+    "distance": 65535,
+    "remaining": 4294967295,
+    "minutes": 65535,
+    "street": "ssssssssssssssssssssssssssssssssssssssssssssssss"
+   },
+   {
+    "name": "empty map",
+    "hex": "880000",
+    "kind": "map",
+    "part": 0,
+    "parts": 0,
+    "lines": []
+   },
+   {
+    "name": "map",
+    "hex": "88010383000000ec239b028b287f80",
+    "kind": "map",
+    "part": 1,
+    "parts": 3,
+    "lines": [
+     {
+      "route": true,
+      "points": [
+       [
+        0,
+        0
+       ],
+       [
+        0,
+        -20
+       ],
+       [
+        35,
+        -101
+       ]
+      ]
+     },
+     {
+      "route": false,
+      "points": [
+       [
+        -117,
+        40
+       ],
+       [
+        127,
+        -128
+       ]
+      ]
+     }
+    ]
+   },
+   {
+    "name": "fullest map",
+    "hex": "88020332000001ff02fe03fd04fc05fb06fa07f908f809f70af60bf50cf40df30ef20ff110f011ef12ee13ed14ec15eb16ea17e918e819e71ae61be51ce41de31ee21fe120e021df22de23dd24dc25db26da27d928d829d72ad62bd52cd42dd32ed22fd130d031cf",
+    "kind": "map",
+    "part": 2,
+    "parts": 3,
+    "lines": [
+     {
+      "route": false,
+      "points": [
+       [
+        0,
+        0
+       ],
+       [
+        1,
+        -1
+       ],
+       [
+        2,
+        -2
+       ],
+       [
+        3,
+        -3
+       ],
+       [
+        4,
+        -4
+       ],
+       [
+        5,
+        -5
+       ],
+       [
+        6,
+        -6
+       ],
+       [
+        7,
+        -7
+       ],
+       [
+        8,
+        -8
+       ],
+       [
+        9,
+        -9
+       ],
+       [
+        10,
+        -10
+       ],
+       [
+        11,
+        -11
+       ],
+       [
+        12,
+        -12
+       ],
+       [
+        13,
+        -13
+       ],
+       [
+        14,
+        -14
+       ],
+       [
+        15,
+        -15
+       ],
+       [
+        16,
+        -16
+       ],
+       [
+        17,
+        -17
+       ],
+       [
+        18,
+        -18
+       ],
+       [
+        19,
+        -19
+       ],
+       [
+        20,
+        -20
+       ],
+       [
+        21,
+        -21
+       ],
+       [
+        22,
+        -22
+       ],
+       [
+        23,
+        -23
+       ],
+       [
+        24,
+        -24
+       ],
+       [
+        25,
+        -25
+       ],
+       [
+        26,
+        -26
+       ],
+       [
+        27,
+        -27
+       ],
+       [
+        28,
+        -28
+       ],
+       [
+        29,
+        -29
+       ],
+       [
+        30,
+        -30
+       ],
+       [
+        31,
+        -31
+       ],
+       [
+        32,
+        -32
+       ],
+       [
+        33,
+        -33
+       ],
+       [
+        34,
+        -34
+       ],
+       [
+        35,
+        -35
+       ],
+       [
+        36,
+        -36
+       ],
+       [
+        37,
+        -37
+       ],
+       [
+        38,
+        -38
+       ],
+       [
+        39,
+        -39
+       ],
+       [
+        40,
+        -40
+       ],
+       [
+        41,
+        -41
+       ],
+       [
+        42,
+        -42
+       ],
+       [
+        43,
+        -43
+       ],
+       [
+        44,
+        -44
+       ],
+       [
+        45,
+        -45
+       ],
+       [
+        46,
+        -46
+       ],
+       [
+        47,
+        -47
+       ],
+       [
+        48,
+        -48
+       ],
+       [
+        49,
+        -49
+       ]
+      ]
+     }
+    ]
    }
   ],
   "invalid": [
@@ -323,6 +617,46 @@
    {
     "name": "reply in the list is empty",
     "hex": "860100",
+    "error": "bad_length"
+   },
+   {
+    "name": "unknown navigation state",
+    "hex": "870600000000000000000000",
+    "error": "bad_value"
+   },
+   {
+    "name": "unknown turn",
+    "hex": "87020a000000000000000000",
+    "error": "bad_value"
+   },
+   {
+    "name": "directions without a street",
+    "hex": "8702000000000000000000",
+    "error": "bad_length"
+   },
+   {
+    "name": "map with too many parts",
+    "hex": "8800040200000101",
+    "error": "bad_value"
+   },
+   {
+    "name": "map part without lines",
+    "hex": "880001",
+    "error": "bad_length"
+   },
+   {
+    "name": "empty map with a line",
+    "hex": "8800000200000101",
+    "error": "bad_length"
+   },
+   {
+    "name": "line with one point",
+    "hex": "880001010000",
+    "error": "bad_value"
+   },
+   {
+    "name": "line past the end",
+    "hex": "8800010300000101",
     "error": "bad_length"
    }
   ]

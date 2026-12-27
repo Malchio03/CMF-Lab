@@ -19,6 +19,17 @@ enum class MusicAction(internal val code: Int) : Action { PLAY(1), PAUSE(2), NEX
 /** An answer to a chat, with the text that the user read on the watch. */
 data class ReplyAction(val chat: Int, val text: String) : Action
 
+enum class Progress(internal val code: Int) { IDLE(0), SEARCHING(1), UNDERWAY(2), OFF_ROUTE(3), ARRIVED(4), FAILED(5) }
+
+enum class Turn(internal val code: Int) {
+    STRAIGHT(0), SLIGHT_LEFT(1), LEFT(2), SHARP_LEFT(3), SLIGHT_RIGHT(4), RIGHT(5), SHARP_RIGHT(6), U_TURN(7), ROUNDABOUT(8), ARRIVE(9)
+}
+
+/** A line on the watch, in units of two pixels from the user: x to the right, y downwards. */
+data class MapLine(val route: Boolean, val points: List<Point>) {
+    data class Point(val x: Int, val y: Int)
+}
+
 /** The messages of protocol/README.md. */
 sealed interface Message {
     // watch to phone
@@ -36,6 +47,11 @@ sealed interface Message {
     data class ChatGone(val chat: Int) : Message
     data class ChatText(val chat: Int, val part: Int, val parts: Int, val text: String) : Message
     data class Replies(val texts: List<String>) : Message
+    data class Directions(
+        val state: Progress, val turn: Turn = Turn.STRAIGHT, val distance: Int = 0, val remaining: Long = 0, val minutes: Int = 0,
+        val street: String = "",
+    ) : Message
+    data class MapPart(val part: Int, val parts: Int, val lines: List<MapLine>) : Message
 
     /** Texts longer than the protocol allows are cut at a character boundary. */
     fun encode(): ByteArray = Writer().apply {
@@ -59,6 +75,15 @@ sealed interface Message {
                 byte(REPLIES).byte(message.texts.size)
                 message.texts.forEach { text(it, REPLY_MAX) }
             }
+            is Directions -> {
+                byte(DIRECTIONS).byte(message.state.code).byte(message.turn.code)
+                number(message.distance.toLong(), 2).number(message.remaining, 4).number(message.minutes.toLong(), 2)
+                text(message.street, STREET_MAX)
+            }
+            is MapPart -> {
+                byte(MAP).byte(message.part).byte(message.parts)
+                message.lines.forEach(::line)
+            }
         }
     }.bytes()
 
@@ -72,6 +97,10 @@ sealed interface Message {
         const val PARTS_MAX = 2
         const val REPLIES_MAX = 4
         const val REPLY_MAX = 24
+        const val STREET_MAX = 48
+        const val MAP_PARTS_MAX = 3
+        const val LINES_MAX = Wire.MAX_PLAIN - 3
+        const val LINE_POINTS_MAX = 127
 
         private const val SYNC = 0x01
         private const val COMMAND = 0x02
@@ -82,6 +111,8 @@ sealed interface Message {
         private const val CHAT = 0x84
         private const val CHAT_TEXT = 0x85
         private const val REPLIES = 0x86
+        private const val DIRECTIONS = 0x87
+        private const val MAP = 0x88
 
         /** Throws [DecodeException] for anything that is not exactly one valid message. */
         fun decode(bytes: ByteArray): Message {
@@ -107,6 +138,14 @@ sealed interface Message {
                     val (part, parts) = reader.place(PARTS_MAX)
                     if (parts == 0) ChatGone(chat) else ChatText(chat, part, parts, reader.text(TEXT_MAX))
                 }
+                DIRECTIONS -> Directions(
+                    reader.oneOf(Progress.entries, Progress::code), reader.oneOf(Turn.entries, Turn::code),
+                    reader.number(2).toInt(), reader.number(4), reader.number(2).toInt(), reader.text(STREET_MAX),
+                )
+                MAP -> {
+                    val (part, parts) = reader.place(MAP_PARTS_MAX)
+                    MapPart(part, parts, if (parts == 0) emptyList() else reader.lines())
+                }
                 REPLIES -> Replies(List(reader.count(REPLIES_MAX)) { reader.reply() })
                 else -> throw DecodeException(DecodeError.UNKNOWN_KIND)
             }
@@ -117,6 +156,7 @@ sealed interface Message {
 }
 
 private const val REPLY = 5
+private const val ROUTE = 0x80
 
 enum class DecodeError { UNKNOWN_KIND, BAD_ID, BAD_LENGTH, BAD_VALUE, BAD_TEXT }
 
@@ -140,6 +180,17 @@ private class Writer {
     fun id(value: Int) = apply {
         require(value in 1..0xFFFF) { "no command has the id $value" }
         byte(value).byte(value shr 8)
+    }
+
+    fun number(value: Long, size: Int) = apply {
+        val most = (1L shl 8 * size) - 1
+        repeat(size) { byte((value.coerceIn(0, most) shr 8 * it).toInt()) }
+    }
+
+    fun line(line: MapLine) {
+        require(line.points.size in 2..Message.LINE_POINTS_MAX) { "a line of ${line.points.size} points" }
+        byte(line.points.size or if (line.route) ROUTE else 0)
+        line.points.forEach { byte(it.x).byte(it.y) }
     }
 
     fun action(action: Action) = apply {
@@ -179,6 +230,19 @@ private class Reader(private val bytes: ByteArray) {
         val code = byte()
         if (code == REPLY) return ReplyAction(id(), reply())
         return MusicAction.entries.find { it.code == code } ?: fail(DecodeError.BAD_VALUE)
+    }
+
+    fun number(size: Int): Long = (0 until size).sumOf { byte().toLong() shl 8 * it }
+
+    /** Lines up to the end of the message, and at least one. */
+    fun lines(): List<MapLine> = buildList {
+        do {
+            val head = byte()
+            val points = head and ROUTE.inv()
+            if (points < 2) fail(DecodeError.BAD_VALUE)
+            val pairs = this@Reader.take(2 * points)
+            add(MapLine(head and ROUTE != 0, List(points) { MapLine.Point(pairs.get().toInt(), pairs.get().toInt()) }))
+        } while (at < bytes.size)
     }
 
     fun reply(): String = text(Message.REPLY_MAX).ifEmpty { fail(DecodeError.BAD_LENGTH) }

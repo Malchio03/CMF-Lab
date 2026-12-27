@@ -17,13 +17,15 @@ from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
 MAGIC, VERSION = b"CL", 2
 HELLO, SEALED, WELCOME = 0x01, 0x02, 0x81
 SYNC, COMMAND, PING, ACK, PONG, PLAYER = 0x01, 0x02, 0x03, 0x81, 0x82, 0x83
-CHAT, CHAT_TEXT, REPLIES = 0x84, 0x85, 0x86
+CHAT, CHAT_TEXT, REPLIES, DIRECTIONS, MAP = 0x84, 0x85, 0x86, 0x87, 0x88
 TOPICS = {"none": 0, "music": 1, "messages": 2, "map": 3, "chat": 4}
 ACTIONS = {"play": 1, "pause": 2, "next": 3, "previous": 4, "reply": 5}
 RESULTS = {"done": 0, "unsupported": 1, "no_target": 2, "failed": 3}
 PLAYBACKS = {"none": 0, "paused": 1, "playing": 2}
 TITLE_MAX, ARTIST_MAX = 60, 40
-NAME_MAX, PREVIEW_MAX, TEXT_MAX, REPLY_MAX = 32, 64, 96, 24
+NAME_MAX, PREVIEW_MAX, TEXT_MAX, REPLY_MAX, STREET_MAX = 32, 64, 96, 24, 48
+NAVIGATION = {"idle": 0, "searching": 1, "underway": 2, "off_route": 3, "arrived": 4, "failed": 5}
+TURNS = ["straight", "slight_left", "left", "sharp_left", "slight_right", "right", "sharp_right", "u_turn", "roundabout", "arrive"]
 
 
 def with_check_digits(digits):
@@ -142,6 +144,16 @@ def encode(kind, **f):
             return struct.pack("<BHBB", CHAT_TEXT, f["chat"], f["part"], f["parts"]) + text(f["text"], TEXT_MAX)
         case "replies":
             return bytes([REPLIES, len(f["texts"])]) + b"".join(text(t, REPLY_MAX) for t in f["texts"])
+        case "directions":
+            numbers = f["distance"], f["remaining"], f["minutes"]
+            start = bytes([DIRECTIONS, NAVIGATION[f["state"]], TURNS.index(f["turn"])])
+            return start + struct.pack("<HIH", *numbers) + text(f["street"], STREET_MAX)
+        case "map":
+            lines = b""
+            for line in f["lines"]:
+                lines += bytes([len(line["points"]) | (0x80 if line["route"] else 0)])
+                lines += b"".join(struct.pack("bb", *point) for point in line["points"])
+            return bytes([MAP, f["part"], f["parts"]]) + lines
     raise ValueError(kind)
 
 

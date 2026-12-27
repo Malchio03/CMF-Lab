@@ -2,8 +2,8 @@
 //! other side may run a different version, or have a bug.
 
 use crate::{
-    ARTIST_MAX, CHATS_MAX, NAME_MAX, PARTS_MAX, PLAIN_MAX, PREVIEW_MAX, Plain, REPLIES_MAX, REPLY_MAX, TEXT_MAX,
-    TITLE_MAX, Text,
+    ARTIST_MAX, CHATS_MAX, MAP_PARTS_MAX, NAME_MAX, PARTS_MAX, PLAIN_MAX, PREVIEW_MAX, Plain, REPLIES_MAX, REPLY_MAX,
+    STREET_MAX, TEXT_MAX, TITLE_MAX, Text,
 };
 
 const SYNC: u8 = 0x01;
@@ -15,6 +15,8 @@ const PLAYER: u8 = 0x83;
 const CHAT: u8 = 0x84;
 const CHAT_TEXT: u8 = 0x85;
 const REPLIES: u8 = 0x86;
+const DIRECTIONS: u8 = 0x87;
+const MAP: u8 = 0x88;
 
 const TOPIC_CHAT: u8 = 4;
 const REPLY: u8 = 5;
@@ -79,6 +81,79 @@ pub struct PlayerState<'a> {
     pub artist: &'a str,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Navigation {
+    /// No destination.
+    #[default]
+    Idle = 0,
+    Searching = 1,
+    Underway = 2,
+    OffRoute = 3,
+    Arrived = 4,
+    Failed = 5,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Turn {
+    #[default]
+    Straight = 0,
+    SlightLeft = 1,
+    Left = 2,
+    SharpLeft = 3,
+    SlightRight = 4,
+    Right = 5,
+    SharpRight = 6,
+    UTurn = 7,
+    Roundabout = 8,
+    Arrive = 9,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Directions<'a> {
+    pub state: Navigation,
+    pub turn: Turn,
+    /// Metres to the turn, and to the destination.
+    pub distance: u16,
+    pub remaining: u32,
+    pub minutes: u16,
+    pub street: &'a str,
+}
+
+/// The lines of a map, still as they came: one byte with the number of points, then the points.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Lines<'a>(&'a [u8]);
+
+const ROUTE: u8 = 0x80;
+
+impl<'a> Lines<'a> {
+    pub fn parse(bytes: &'a [u8]) -> Result<Self, DecodeError> {
+        let mut rest = Reader(bytes);
+        while !rest.0.is_empty() {
+            let points = usize::from(rest.byte()? & !ROUTE);
+            if points < 2 {
+                return Err(DecodeError::BadValue);
+            }
+            rest.take(2 * points)?;
+        }
+        Ok(Lines(bytes))
+    }
+
+    pub fn as_bytes(&self) -> &'a [u8] {
+        self.0
+    }
+
+    /// Whether each line is the route, and its points.
+    pub fn iter(&self) -> impl Iterator<Item = (bool, impl Iterator<Item = (i8, i8)> + 'a)> + 'a {
+        let mut rest = self.0;
+        core::iter::from_fn(move || {
+            let (&head, after) = rest.split_first()?;
+            let (points, after) = after.split_at_checked(2 * usize::from(head & !ROUTE))?;
+            rest = after;
+            Some((head & ROUTE != 0, points.as_chunks().0.iter().map(|&[x, y]| (x as i8, y as i8))))
+        })
+    }
+}
+
 /// One line in the list of chats.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ChatLine<'a> {
@@ -133,6 +208,10 @@ pub enum Message<'a> {
     ChatText { chat: u16, part: u8, parts: u8, text: &'a str },
     /// Phone to watch.
     Replies(Replies<'a>),
+    /// Phone to watch.
+    Directions(Directions<'a>),
+    /// Phone to watch. No parts at all are an empty map.
+    Map { part: u8, parts: u8, lines: Lines<'a> },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -213,6 +292,17 @@ impl<'a> Message<'a> {
                     push_text(&mut out, text, REPLY_MAX);
                 }
             }
+            Message::Directions(d) => {
+                out.push(&[DIRECTIONS, d.state as u8, d.turn as u8]);
+                out.push(&d.distance.to_le_bytes());
+                out.push(&d.remaining.to_le_bytes());
+                out.push(&d.minutes.to_le_bytes());
+                push_text(&mut out, d.street, STREET_MAX);
+            }
+            Message::Map { part, parts, lines } => {
+                out.push(&[MAP, part, parts]);
+                out.push(lines.0);
+            }
         }
         out
     }
@@ -255,6 +345,22 @@ impl<'a> Message<'a> {
                 }
                 Message::Replies(replies)
             }
+            DIRECTIONS => Message::Directions(Directions {
+                state: navigation(bytes.byte()?)?,
+                turn: turn(bytes.byte()?)?,
+                distance: bytes.u16()?,
+                remaining: u32::from(bytes.u16()?) | u32::from(bytes.u16()?) << 16,
+                minutes: bytes.u16()?,
+                street: bytes.text(STREET_MAX)?,
+            }),
+            MAP => {
+                let (part, parts) = bytes.place(MAP_PARTS_MAX)?;
+                let lines = if parts == 0 { Lines::default() } else { Lines::parse(bytes.take(bytes.0.len())?)? };
+                if parts > 0 && lines.0.is_empty() {
+                    return Err(DecodeError::BadLength);
+                }
+                Message::Map { part, parts, lines }
+            }
             _ => return Err(DecodeError::UnknownKind),
         };
         if bytes.0.is_empty() { Ok(message) } else { Err(DecodeError::BadLength) }
@@ -275,6 +381,18 @@ fn ack_result(byte: u8) -> Result<AckResult, DecodeError> {
         3 => AckResult::Failed,
         _ => return Err(DecodeError::BadValue),
     })
+}
+
+fn navigation(byte: u8) -> Result<Navigation, DecodeError> {
+    use Navigation::*;
+    let all = [Idle, Searching, Underway, OffRoute, Arrived, Failed];
+    all.get(usize::from(byte)).copied().ok_or(DecodeError::BadValue)
+}
+
+fn turn(byte: u8) -> Result<Turn, DecodeError> {
+    use Turn::*;
+    let all = [Straight, SlightLeft, Left, SharpLeft, SlightRight, Right, SharpRight, UTurn, Roundabout, Arrive];
+    all.get(usize::from(byte)).copied().ok_or(DecodeError::BadValue)
 }
 
 fn playback(byte: u8) -> Result<Playback, DecodeError> {
@@ -300,9 +418,13 @@ impl<'a> Reader<'a> {
         Ok(self.take(1)?[0])
     }
 
-    fn id(&mut self) -> Result<u16, DecodeError> {
+    fn u16(&mut self) -> Result<u16, DecodeError> {
         let bytes = self.take(2)?;
-        match u16::from_le_bytes([bytes[0], bytes[1]]) {
+        Ok(u16::from_le_bytes([bytes[0], bytes[1]]))
+    }
+
+    fn id(&mut self) -> Result<u16, DecodeError> {
+        match self.u16()? {
             0 => Err(DecodeError::BadId),
             id => Ok(id),
         }
@@ -378,6 +500,8 @@ mod tests {
             Message::Chat(line),
             Message::ChatText { chat: 7, part: 0, parts: 1, text: "Sì" },
             Message::Replies(Replies::new(&["Sì", "No"])),
+            Message::Directions(Directions { street: "Via Nicolò", ..Directions::default() }),
+            Message::Map { part: 0, parts: 1, lines: Lines(&[0x82, 0, 0, 5, 250]) },
             Message::Command { id: 1, action: Action::Reply { chat: 7, text: Text::of("Sì") } },
         ]
         .map(|m| m.encode())

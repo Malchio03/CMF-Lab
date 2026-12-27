@@ -33,6 +33,13 @@ VALID = [
     ("longest text", "chat_text", {"chat": 513, "part": 1, "parts": 2, "text": "x" * 96}),
     ("no replies", "replies", {"texts": []}),
     ("longest replies", "replies", {"texts": ["a" * 24, "b" * 24, "c" * 24, "d" * 24]}),
+    ("no destination", "directions", {"state": "idle", "turn": "straight", "distance": 0, "remaining": 0, "minutes": 0, "street": ""}),
+    ("under way", "directions", {"state": "underway", "turn": "slight_right", "distance": 120, "remaining": 70000, "minutes": 65, "street": "Via Nicolò Tartaglia"}),
+    ("longest directions", "directions", {"state": "off_route", "turn": "arrive", "distance": 65535, "remaining": 4294967295, "minutes": 65535, "street": "s" * 48}),
+    ("empty map", "map", {"part": 0, "parts": 0, "lines": []}),
+    ("map", "map", {"part": 1, "parts": 3, "lines": [
+        {"route": True, "points": [[0, 0], [0, -20], [35, -101]]}, {"route": False, "points": [[-117, 40], [127, -128]]}]}),
+    ("fullest map", "map", {"part": 2, "parts": 3, "lines": [{"route": False, "points": [[i, -i] for i in range(50)]}]}),
 ]
 
 INVALID = [
@@ -66,6 +73,14 @@ INVALID = [
     ("more replies than allowed", "8605" + "0141" * 5, "bad_value"),
     ("fewer replies than announced", "86020141", "bad_length"),
     ("reply in the list is empty", "860100", "bad_length"),
+    ("unknown navigation state", "8706" + "00" * 10, "bad_value"),
+    ("unknown turn", "87020a" + "00" * 9, "bad_value"),
+    ("directions without a street", "870200" + "00" * 8, "bad_length"),
+    ("map with too many parts", "880004" + "0200000101", "bad_value"),
+    ("map part without lines", "880001", "bad_length"),
+    ("empty map with a line", "880000" + "0200000101", "bad_length"),
+    ("line with one point", "880001" + "010000", "bad_value"),
+    ("line past the end", "880001" + "0300000101", "bad_length"),
 ]
 
 

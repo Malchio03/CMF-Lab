@@ -2,10 +2,10 @@
 //! implementation, `scripts/cmflab.py`, wrote the file.
 
 use cmflab_protocol::{
-    AckResult, Action, ChatLine, CodeError, DecodeError, Greeting, HelloId, Message, OpenError, PairingCode,
-    PairingKey, Playback, PlayerState, Replies, Text, Topic, answer, read_hello,
+    AckResult, Action, ChatLine, CodeError, DecodeError, Directions, Greeting, HelloId, Lines, Message, Navigation,
+    OpenError, PairingCode, PairingKey, Playback, PlayerState, Replies, Text, Topic, Turn, answer, read_hello,
 };
-use serde_json::Value;
+use serde_json::{Value, json};
 
 fn vectors() -> Value {
     serde_json::from_str(include_str!("../../../protocol/vectors.json")).unwrap()
@@ -93,13 +93,44 @@ fn expected(vector: &Value) -> Message<'_> {
             let texts: Vec<_> = vector["texts"].as_array().unwrap().iter().map(|t| t.as_str().unwrap()).collect();
             Message::Replies(Replies::new(&texts))
         }
+        "directions" => Message::Directions(Directions {
+            state: match text(vector, "state") {
+                "idle" => Navigation::Idle,
+                "underway" => Navigation::Underway,
+                "off_route" => Navigation::OffRoute,
+                other => panic!("unknown state {other}"),
+            },
+            turn: match text(vector, "turn") {
+                "straight" => Turn::Straight,
+                "slight_right" => Turn::SlightRight,
+                "arrive" => Turn::Arrive,
+                other => panic!("unknown turn {other}"),
+            },
+            distance: number(vector, "distance") as u16,
+            remaining: number(vector, "remaining"),
+            minutes: number(vector, "minutes") as u16,
+            street: text(vector, "street"),
+        }),
         other => panic!("unknown kind {other}"),
     }
 }
 
 #[test]
+fn every_line_of_a_map_comes_back() {
+    for vector in list(&vectors()["messages"], "valid").iter().filter(|v| v["kind"] == "map") {
+        let bytes = hex(vector, "hex");
+        let Ok(Message::Map { part, parts, lines }) = Message::decode(&bytes) else { panic!("{vector}") };
+        assert_eq!((u32::from(part), u32::from(parts)), (number(vector, "part"), number(vector, "parts")));
+        let lines: Vec<Value> =
+            lines.iter().map(|(route, points)| json!({"route": route, "points": points.collect::<Vec<_>>()})).collect();
+        assert_eq!(Value::from(lines), vector["lines"]);
+        assert_eq!(Message::Map { part, parts, lines: Lines::parse(&bytes[3..]).unwrap() }.encode().as_bytes(), bytes);
+    }
+}
+
+#[test]
 fn valid_messages_decode_and_encode() {
-    for vector in list(&vectors()["messages"], "valid") {
+    for vector in list(&vectors()["messages"], "valid").iter().filter(|v| v["kind"] != "map") {
         let (bytes, message) = (hex(vector, "hex"), expected(vector));
         assert_eq!(Message::decode(&bytes), Ok(message), "decode {}", vector["name"]);
         assert_eq!(message.encode().as_bytes(), bytes, "encode {}", vector["name"]);

@@ -29,6 +29,17 @@ fun JSONObject.message(): Message {
         "chat_gone" -> Message.ChatGone(getInt("chat"))
         "chat_text" -> Message.ChatText(getInt("chat"), getInt("part"), getInt("parts"), getString("text"))
         "replies" -> Message.Replies(getJSONArray("texts").map { it as String })
+        "directions" -> Message.Directions(
+            oneOf("state", Progress.entries), oneOf("turn", Turn.entries), getInt("distance"), getLong("remaining"), getInt("minutes"),
+            getString("street"),
+        )
+        "map" -> Message.MapPart(getInt("part"), getInt("parts"), getJSONArray("lines").map { line ->
+            line as JSONObject
+            MapLine(line.getBoolean("route"), line.getJSONArray("points").map { point ->
+                point as JSONArray
+                MapLine.Point(point.getInt(0), point.getInt(1))
+            })
+        })
         else -> error("unknown kind $kind")
     }
 }

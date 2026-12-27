@@ -101,6 +101,8 @@ ChaCha20-Poly1305 (RFC 8439) with the key of the direction. Nonce: 4 zero bytes,
 | `84` | CHAT | phone → watch | `index:u8 count:u8`, then `chat:u16 name preview` unless the count is 0 |
 | `85` | CHAT TEXT | phone → watch | `chat:u16 part:u8 parts:u8`, then `text` unless `parts` is 0 |
 | `86` | REPLIES | phone → watch | `count:u8`, then so many texts |
+| `87` | DIRECTIONS | phone → watch | `state:u8 turn:u8 distance:u16 remaining:u32 minutes:u16 street` |
+| `88` | MAP | phone → watch | `part:u8 parts:u8`, then lines unless `parts` is 0 |
 
 | Field | Values |
 |---|---|
@@ -110,9 +112,12 @@ ChaCha20-Poly1305 (RFC 8439) with the key of the direction. Nonce: 4 zero bytes,
 | `result` | 0 done, 1 unsupported, 2 no target (no player, or what the command was about is gone), 3 failed |
 | `playback` | 0 nothing to play, 1 paused, 2 playing |
 | `chat` | 1 to 65535, chosen by the phone |
+| `state` | 0 no destination, 1 finding the way, 2 under way, 3 off the route, 4 arrived, 5 no way found |
+| `turn` | 0 straight on, 1 slightly left, 2 left, 3 sharp left, 4 slightly right, 5 right, 6 sharp right, 7 turn round, 8 roundabout, 9 arrive |
+| `distance`, `remaining` | metres to the next turn and to the destination; a `distance` of 65535 also means more |
 | `index`, `part` | from 0, always less than `count` or `parts`; 0 if that is 0 |
 | `count` | at most 4, for CHAT and for REPLIES |
-| `parts` | at most 2; 0 means that the chat is gone |
+| `parts` | of a text at most 2, where 0 means that the chat is gone; of a map at most 3, where 0 means an empty map |
 
 A text is one length byte and that many bytes of UTF-8. The sender cuts longer text at a character boundary.
 
@@ -124,6 +129,7 @@ A text is one length byte and that many bytes of UTF-8. The sender cuts longer t
 | `preview` | 64 |
 | `text` of a chat, per part | 96 |
 | a reply | 24, and at least 1 |
+| `street` | 48; the destination while there is no next turn |
 
 ### Chats
 
@@ -136,6 +142,16 @@ of replies was changed on the phone in the meantime.
 
 The state of topic 2 is one CHAT for each chat, the newest first. The state of topic 4 is the parts of the text and
 then REPLIES. None is longer than the four messages that the SDK's incoming queue holds.
+
+### Map
+
+The phone draws the map and the watch only connects points. A line is one byte, whose highest bit marks the route and
+whose other bits count the points, from 2 to 127, followed by `x:i8 y:i8` for each point. The user is at 0, 0 and moves
+upwards; one unit is two pixels, `x` grows to the right and `y` downwards. A line that does not fit in a part goes on in
+the next one, where its last point is repeated. The lines of a part fill it exactly.
+
+The state of topic 3 is DIRECTIONS and then, in the states 2 and 3, the parts of the map. The watch draws the map when
+the last part is there.
 
 A receiver drops a message it cannot decode. Lengths are exact: missing or extra bytes make a message invalid.
 
