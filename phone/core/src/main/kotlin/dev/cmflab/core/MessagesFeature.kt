@@ -47,7 +47,8 @@ class MessagesFeature(private val replies: () -> List<String>, random: Random = 
         val (_, chat) = numbered().find { it.first == number } ?: return listOf(Message.ChatGone(number))
         val parts = parts(recent(chat.messages))
         val texts = parts.mapIndexed { index, text -> Message.ChatText(number, index, parts.size, text) }
-        return texts + Message.Replies(if (chat.canReply) replies().filter(String::isNotBlank).take(Message.REPLIES_MAX) else emptyList())
+        val quick = if (chat.canReply) replies().filter(String::isNotBlank).take(Message.REPLIES_MAX) else emptyList()
+        return texts + Message.Replies(chat.canReply, quick)
     }
 
     /** Every chat with its number. A chat that went away and comes back is a new one: see "Chats" in the protocol. */

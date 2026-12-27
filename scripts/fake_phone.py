@@ -15,15 +15,17 @@ import pathlib
 import secrets
 import socket
 import sys
+import time
 
 import cmflab
 
 STATE = pathlib.Path(__file__).parent.parent / "runs" / "fake-phone.json"
 
 PLAYLIST = [
-    ("First Light", "The Placeholders"),
-    ("Perché no?", "Banda di Prova"),
-    ("A Title Long Enough That It Does Not Fit on One Line", "Test Ensemble"),
+    # title, artist, seconds
+    ("First Light", "The Placeholders", 210),
+    ("Perché no?", "Banda di Prova", 185),
+    ("A Title Long Enough That It Does Not Fit on One Line", "Test Ensemble", 3723),
 ]
 
 
@@ -36,6 +38,7 @@ STEP, CORNER, GOAL = 20, 120, 200
 METRES = 1.5  # in a unit of the map
 
 
+PLAYERS = {number: name for name, number in cmflab.PLAYERS.items()}
 REPLIES = ["Sì", "No", "Arrivo tra 5 minuti", "Ti chiamo dopo"]
 
 
@@ -57,14 +60,37 @@ class Pairing:
         self.path.write_text(json.dumps({"key": self.key.hex(), "last": self.last}))
 
 
+class Player:
+    def __init__(self, track):
+        self.track, self.playing = track, track == 0
+        self.position, self.since = 84.0, time.monotonic()
+
+    def now(self):
+        return self.position + (time.monotonic() - self.since if self.playing else 0)
+
+    def state(self):
+        title, artist, duration = PLAYLIST[self.track]
+        return {"playback": "playing" if self.playing else "paused", "speed": 10 if self.playing else 0,
+                "position": min(int(self.now()), duration), "duration": duration, "title": title, "artist": artist}
+
+    def run(self, action):
+        self.position, self.since = self.now(), time.monotonic()
+        if action in ("play", "pause"):
+            self.playing = action == "play"
+        else:
+            self.track = (self.track + (1 if action == "next" else -1)) % len(PLAYLIST)
+            self.position = 0.0
+
+
 class Phone:
     def __init__(self, pairing):
         self.pairing = pairing
         self.current = self.pending = None  # sessions
-        self.topic, self.chat = "none", None
+        self.topic, self.chat, self.player = "none", None, None
         self.chats, self.sent = dict(CHATS), []
-        self.track, self.playing = 0, True
-        self.walked = 0
+        self.players = {name: Player(track) for track, name in enumerate(cmflab.PLAYERS)}
+        self.volume = 40
+        self.travelling, self.walked = True, 0
 
     def receive(self, data):
         """The frames to send back for one frame from the watch."""
@@ -91,21 +117,20 @@ class Phone:
         match plain[0], plain[1:]:
             case cmflab.PING, b"":
                 return [cmflab.encode("pong")]
-            case cmflab.SYNC, body if len(body) in (1, 3):
+            case cmflab.SYNC, body if len(body) in (1, 2, 3):
                 self.topic = {n: t for t, n in cmflab.TOPICS.items()}.get(body[0], "none")
                 self.chat = int.from_bytes(body[1:], "little")
+                self.player = PLAYERS.get(self.chat)
                 return self.state()
             case cmflab.COMMAND, body if len(body) >= 3:
                 action = {n: a for a, n in cmflab.ACTIONS.items()}.get(body[2])
-                result = self.reply(body[3:]) if action == "reply" else self.run(action)
+                result = self.reply(body[3:]) if action == "reply" else self.run(action, body[3:])
                 return [cmflab.encode("ack", id=int.from_bytes(body[:2], "little"), result=result)] + self.state()
         return []
 
     def state(self):
         if self.topic == "music":
-            title, artist = PLAYLIST[self.track]
-            playback = "playing" if self.playing else "paused"
-            return [cmflab.encode("player", playback=playback, title=title, artist=artist)]
+            return [cmflab.encode("player", player=self.player, volume=self.volume, **self.players[self.player].state())]
         if self.topic == "messages":
             return [
                 cmflab.encode("chat", index=i, count=len(self.chats), chat=chat, name=name, preview=text.replace("\n", " "))
@@ -115,12 +140,14 @@ class Phone:
             if self.chat not in self.chats:
                 return [cmflab.encode("chat_gone", chat=self.chat)]
             text = self.chats[self.chat][1]
-            return [cmflab.encode("chat_text", chat=self.chat, part=0, parts=1, text=text), cmflab.encode("replies", texts=REPLIES)]
+            return [cmflab.encode("chat_text", chat=self.chat, part=0, parts=1, text=text), cmflab.encode("replies", open=True, texts=REPLIES)]
         if self.topic == "map":
             return self.map()
         return [cmflab.encode("pong")]
 
     def map(self):
+        if not self.travelling:
+            return [cmflab.encode("directions", state="idle", turn="straight", distance=0, remaining=0, minutes=0, street="")]
         left = GOAL - self.walked
         if left <= 0:
             return [cmflab.encode("directions", state="arrived", turn="arrive", distance=0, remaining=0, minutes=0, street="Teatro di prova")]
@@ -155,11 +182,13 @@ class Phone:
         self.sent.append((self.chats[chat][0], text))
         return "done"
 
-    def run(self, action):
-        if action in ("play", "pause"):
-            self.playing = action == "play"
-        elif action in ("next", "previous"):
-            self.track = (self.track + (1 if action == "next" else -1)) % len(PLAYLIST)
+    def run(self, action, body):
+        if action == "end_trip":
+            self.travelling = False
+        elif action == "volume":
+            self.volume = body[1]
+        elif action:
+            self.players[PLAYERS[body[0]]].run(action)
         else:
             return "unsupported"
         return "done"

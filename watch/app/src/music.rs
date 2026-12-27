@@ -4,7 +4,7 @@ use crate::launcher::describe;
 use crate::link::{Link, Notice, Status};
 use crate::ui::{ACCENT, BACKGROUND, BUTTON, MUTED, TEXT, clear, line};
 use cmf_wp2_ui::{C, ONE, Rgb, SIZE, Surface, draw as shape};
-use cmflab_protocol::{ARTIST_MAX, AckResult, Action, Playback, PlayerState, TITLE_MAX, Text};
+use cmflab_protocol::{ARTIST_MAX, AckResult, Action, Control, Playback, PlayerId, PlayerState, TITLE_MAX, Text};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Button {
@@ -33,12 +33,13 @@ impl Player {
 
     /// Play and pause depend on what the user sees, never on a toggle: see "Delivery rules" in the specification.
     pub fn action(&self, button: Button) -> Action {
-        match (button, self.playback) {
-            (Button::Previous, _) => Action::Previous,
-            (Button::Next, _) => Action::Next,
-            (Button::PlayPause, Playback::Playing) => Action::Pause,
-            (Button::PlayPause, _) => Action::Play,
-        }
+        let control = match (button, self.playback) {
+            (Button::Previous, _) => Control::Previous,
+            (Button::Next, _) => Control::Next,
+            (Button::PlayPause, Playback::Playing) => Control::Pause,
+            (Button::PlayPause, _) => Control::Play,
+        };
+        Action::Music(PlayerId::Spotify, control)
     }
 }
 
@@ -95,18 +96,18 @@ pub fn draw(s: &mut impl Surface, link: &Link, player: &Player, pressed: Option<
         None | Some(Notice::Done(_)) => "",
         Some(Notice::Busy) => "Busy, try again",
         Some(Notice::Requested(action)) => match action {
-            Action::Play => "Play requested",
-            Action::Pause => "Pause requested",
-            Action::Next => "Next requested",
-            Action::Previous => "Previous requested",
-            Action::Reply { .. } => "",
+            Action::Music(_, Control::Play) => "Play requested",
+            Action::Music(_, Control::Pause) => "Pause requested",
+            Action::Music(_, Control::Next) => "Next requested",
+            Action::Music(_, Control::Previous) => "Previous requested",
+            _ => "",
         },
         Some(Notice::Unknown(action)) => match action {
-            Action::Play => "Play: no answer",
-            Action::Pause => "Pause: no answer",
-            Action::Next => "Next: no answer",
-            Action::Previous => "Previous: no answer",
-            Action::Reply { .. } => "",
+            Action::Music(_, Control::Play) => "Play: no answer",
+            Action::Music(_, Control::Pause) => "Pause: no answer",
+            Action::Music(_, Control::Next) => "Next: no answer",
+            Action::Music(_, Control::Previous) => "Previous: no answer",
+            _ => "",
         },
         Some(Notice::Refused(AckResult::NoTarget)) => "No player on the phone",
         Some(Notice::Refused(AckResult::Unsupported)) => "The player cannot do that",
@@ -184,18 +185,33 @@ mod tests {
     #[test]
     fn play_pause_follows_what_the_screen_shows() {
         let mut player = Player::new();
-        assert_eq!(player.action(Button::PlayPause), Action::Play);
-        player.set(PlayerState { playback: Playback::Playing, title: "", artist: "" });
-        assert_eq!(player.action(Button::PlayPause), Action::Pause);
-        player.set(PlayerState { playback: Playback::Paused, title: "", artist: "" });
-        assert_eq!(player.action(Button::PlayPause), Action::Play);
+        assert_eq!(player.action(Button::PlayPause), Action::Music(PlayerId::Spotify, Control::Play));
+        player.set(PlayerState {
+            playback: Playback::Playing,
+            title: "",
+            artist: "",
+            ..PlayerState::none(PlayerId::Spotify)
+        });
+        assert_eq!(player.action(Button::PlayPause), Action::Music(PlayerId::Spotify, Control::Pause));
+        player.set(PlayerState {
+            playback: Playback::Paused,
+            title: "",
+            artist: "",
+            ..PlayerState::none(PlayerId::Spotify)
+        });
+        assert_eq!(player.action(Button::PlayPause), Action::Music(PlayerId::Spotify, Control::Play));
     }
 
     #[test]
     fn everything_stays_on_the_round_panel() {
         let wide = "W".repeat(64);
         let mut player = Player::new();
-        player.set(PlayerState { playback: Playback::Playing, title: &wide, artist: &wide });
+        player.set(PlayerState {
+            playback: Playback::Playing,
+            title: &wide,
+            artist: &wide,
+            ..PlayerState::none(PlayerId::Spotify)
+        });
         assert_on_the_panel(|s| draw(s, &Link::new(), &player, None));
     }
 }

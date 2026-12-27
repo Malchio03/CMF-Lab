@@ -46,6 +46,17 @@ class NavigationFeatureTest {
     }
 
     @Test
+    fun `the watch can end the trip`() {
+        assertEquals(AckResult.NO_TARGET, navigation.run(EndTripAction))
+        navigation.go(station, Travel.FOOT)
+        walk(0, 0, 0)
+        assertEquals(AckResult.DONE, navigation.run(EndTripAction))
+        routes.single()(corner())
+        assertEquals(listOf(Message.Directions(Progress.IDLE)), shown(), "the late route belongs to nobody")
+        assertFalse(navigation.needsPositions)
+    }
+
+    @Test
     fun `off the route it asks for another one, but not all the time`() {
         navigation.go(station, Travel.FOOT)
         walk(0, 0, 0)

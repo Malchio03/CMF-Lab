@@ -3,9 +3,10 @@
   "valid": [
    {
     "name": "sync music",
-    "hex": "0101",
+    "hex": "010102",
     "kind": "sync",
-    "topic": "music"
+    "topic": "music",
+    "player": "metrolist"
    },
    {
     "name": "sync nothing",
@@ -15,17 +16,35 @@
    },
    {
     "name": "command play",
-    "hex": "02010001",
+    "hex": "0201000101",
     "kind": "command",
     "id": 1,
-    "action": "play"
+    "action": "play",
+    "player": "spotify"
    },
    {
     "name": "command next, highest id",
-    "hex": "02ffff03",
+    "hex": "02ffff0302",
     "kind": "command",
     "id": 65535,
-    "action": "next"
+    "action": "next",
+    "player": "metrolist"
+   },
+   {
+    "name": "command volume",
+    "hex": "020200060164",
+    "kind": "command",
+    "id": 2,
+    "action": "volume",
+    "player": "spotify",
+    "level": 100
+   },
+   {
+    "name": "command end of the trip",
+    "hex": "02050007",
+    "kind": "command",
+    "id": 5,
+    "action": "end_trip"
    },
    {
     "name": "ping",
@@ -53,27 +72,42 @@
    },
    {
     "name": "nothing to play",
-    "hex": "83000000",
+    "hex": "830100ff00000000000000",
     "kind": "player",
+    "player": "spotify",
     "playback": "none",
+    "volume": 255,
+    "speed": 0,
+    "position": 0,
+    "duration": 0,
     "title": "",
     "artist": ""
    },
    {
     "name": "two-byte characters",
-    "hex": "830206506572c3b2210341646f",
+    "hex": "830202280a5400d20006506572c3b2210341646f",
     "kind": "player",
+    "player": "metrolist",
     "playback": "playing",
+    "volume": 40,
+    "speed": 10,
+    "position": 84,
+    "duration": 210,
     "title": "Però!",
     "artist": "Ado"
    },
    {
     "name": "longest player",
-    "hex": "83013c7474747474747474747474747474747474747474747474747474747474747474747474747474747474747474747474747474747474747474747474742861616161616161616161616161616161616161616161616161616161616161616161616161616161",
+    "hex": "83010164ffffffffff3874747474747474747474747474747474747474747474747474747474747474747474747474747474747474747474747474747474747474742561616161616161616161616161616161616161616161616161616161616161616161616161",
     "kind": "player",
+    "player": "spotify",
     "playback": "paused",
-    "title": "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
-    "artist": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    "volume": 100,
+    "speed": 255,
+    "position": 65535,
+    "duration": 65535,
+    "title": "tttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+    "artist": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
    },
    {
     "name": "sync one chat",
@@ -93,12 +127,12 @@
    },
    {
     "name": "longest reply",
-    "hex": "02040005ffff18727272727272727272727272727272727272727272727272",
+    "hex": "02040005ffff60727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272727272",
     "kind": "command",
     "id": 4,
     "action": "reply",
     "chat": 65535,
-    "text": "rrrrrrrrrrrrrrrrrrrrrrrr"
+    "text": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
    },
    {
     "name": "no chats",
@@ -157,15 +191,24 @@
     "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
    },
    {
-    "name": "no replies",
-    "hex": "8600",
+    "name": "chat without an answer",
+    "hex": "860000",
     "kind": "replies",
+    "open": false,
+    "texts": []
+   },
+   {
+    "name": "only typed replies",
+    "hex": "860100",
+    "kind": "replies",
+    "open": true,
     "texts": []
    },
    {
     "name": "longest replies",
-    "hex": "860418616161616161616161616161616161616161616161616161186262626262626262626262626262626262626262626262621863636363636363636363636363636363636363636363636318646464646464646464646464646464646464646464646464",
+    "hex": "86010418616161616161616161616161616161616161616161616161186262626262626262626262626262626262626262626262621863636363636363636363636363636363636363636363636318646464646464646464646464646464646464646464646464",
     "kind": "replies",
+    "open": true,
     "texts": [
      "aaaaaaaaaaaaaaaaaaaaaaaa",
      "bbbbbbbbbbbbbbbbbbbbbbbb",
@@ -515,28 +558,73 @@
     "error": "bad_value"
    },
    {
+    "name": "sync music without a player",
+    "hex": "0101",
+    "error": "bad_length"
+   },
+   {
+    "name": "sync an unknown player",
+    "hex": "010103",
+    "error": "bad_value"
+   },
+   {
+    "name": "command without a player",
+    "hex": "02010001",
+    "error": "bad_length"
+   },
+   {
+    "name": "command to an unknown player",
+    "hex": "0201000100",
+    "error": "bad_value"
+   },
+   {
+    "name": "volume without a level",
+    "hex": "0201000601",
+    "error": "bad_length"
+   },
+   {
+    "name": "volume above 100",
+    "hex": "020100060165",
+    "error": "bad_value"
+   },
+   {
+    "name": "end of the trip with a player",
+    "hex": "0201000701",
+    "error": "bad_length"
+   },
+   {
+    "name": "unknown player",
+    "hex": "830001280a000000000000",
+    "error": "bad_value"
+   },
+   {
     "name": "unknown playback",
-    "hex": "83090000",
+    "hex": "830109280a000000000000",
+    "error": "bad_value"
+   },
+   {
+    "name": "volume that does not exist",
+    "hex": "830101650a000000000000",
     "error": "bad_value"
    },
    {
     "name": "title length past the end",
-    "hex": "83020541",
+    "hex": "830102280a000000000541",
     "error": "bad_length"
    },
    {
     "name": "title longer than allowed",
-    "hex": "83023d4141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414100",
+    "hex": "830102280a000000003941414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414100",
     "error": "bad_length"
    },
    {
     "name": "title is not UTF-8",
-    "hex": "830201ff00",
+    "hex": "830102280a0000000001ff00",
     "error": "bad_text"
    },
    {
     "name": "extra byte after the artist",
-    "hex": "830201410000",
+    "hex": "830102280a0000000001410000",
     "error": "bad_length"
    },
    {
@@ -551,7 +639,7 @@
    },
    {
     "name": "sync music with a chat",
-    "hex": "01010100",
+    "hex": "0101010100",
     "error": "bad_length"
    },
    {
@@ -566,7 +654,7 @@
    },
    {
     "name": "reply longer than allowed",
-    "hex": "0201000501021941414141414141414141414141414141414141414141414141",
+    "hex": "0201000501026141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141",
     "error": "bad_length"
    },
    {
@@ -606,18 +694,28 @@
    },
    {
     "name": "more replies than allowed",
-    "hex": "860501410141014101410141",
+    "hex": "86010501410141014101410141",
     "error": "bad_value"
    },
    {
     "name": "fewer replies than announced",
-    "hex": "86020141",
+    "hex": "8601020141",
     "error": "bad_length"
    },
    {
     "name": "reply in the list is empty",
-    "hex": "860100",
+    "hex": "86010100",
     "error": "bad_length"
+   },
+   {
+    "name": "replies for a chat that takes none",
+    "hex": "8600010141",
+    "error": "bad_value"
+   },
+   {
+    "name": "neither open nor closed",
+    "hex": "860200",
+    "error": "bad_value"
    },
    {
     "name": "unknown navigation state",
@@ -705,18 +803,18 @@
   "frames": [
    {
     "from": "watch",
-    "plain": "0101",
-    "frame": "434c020200000000f955a1f5ddbc5d808c34e093d038051209f8"
+    "plain": "010101",
+    "frame": "434c020200000000f955dacdb8adebea431c6a8f41c7b83e8348e8"
    },
    {
     "from": "phone",
-    "plain": "830206506572c3b2210341646f",
-    "frame": "434c020200000000212c3f9cfd3f167f218baac7de3cfbcd5aeac4a12aabfc00f00f64d2ca"
+    "plain": "830102280a5400d20006506572c3b2210341646f",
+    "frame": "434c020200000000212f3be49219d51f008ebbc6c33a3d5e6699e1e8e595261ceba14f10ebee1b061ea221bb"
    },
    {
     "from": "watch",
-    "plain": "02010003",
-    "frame": "434c020201000000ada460e801fbcdef61709bd63a03c16833dcc126"
+    "plain": "0201000301",
+    "frame": "434c020201000000ada460e83d1f5cb3c1398340b7805ce52852918839"
    },
    {
     "from": "phone",
@@ -725,19 +823,19 @@
    },
    {
     "from": "phone",
-    "plain": "83013c7474747474747474747474747474747474747474747474747474747474747474747474747474747474747474747474747474747474747474747474742861616161616161616161616161616161616161616161616161616161616161616161616161616161",
-    "frame": "434c02020200000001811ac8660d594958d91e2bfe2bc7ff518fa0c2ecc3b280909fe720456302dbceb18fa380b2ca4bc74ab78366b885fbfe02d25d07a79ae8c9204a407e16b3e76dde70651f1a0d8d14969048f291027e2ec3b8bc5956832f7a60d400dc24fe1fead36f9665910378977ed6b76b065b16f69c44a84b5310c8"
+    "plain": "830101280a5400d2003874747474747474747474747474747474747474747474747474747474747474747474747474747474747474747474747474747474747474742561616161616161616161616161616161616161616161616161616161616161616161616161",
+    "frame": "434c02020200000001812794182d2def2c951e2bfe2bc7ff518fa0c2ecc3b280909fe720456302dbceb18fa380b2ca4bc74ab78366b885fbfe02d25d07a79ae8c9204a407e16b3bb78cb34651f1a0d8d14969048f291027e2ec3b8bc5956832f7a60d400dc24fe1fead36f96659103781a50ecee584dbf789a21672ab9db5c2d"
    }
   ],
   "refused_by_watch": [
    {
     "name": "the last frame again",
-    "frame": "434c02020200000001811ac8660d594958d91e2bfe2bc7ff518fa0c2ecc3b280909fe720456302dbceb18fa380b2ca4bc74ab78366b885fbfe02d25d07a79ae8c9204a407e16b3e76dde70651f1a0d8d14969048f291027e2ec3b8bc5956832f7a60d400dc24fe1fead36f9665910378977ed6b76b065b16f69c44a84b5310c8",
+    "frame": "434c02020200000001812794182d2def2c951e2bfe2bc7ff518fa0c2ecc3b280909fe720456302dbceb18fa380b2ca4bc74ab78366b885fbfe02d25d07a79ae8c9204a407e16b3bb78cb34651f1a0d8d14969048f291027e2ec3b8bc5956832f7a60d400dc24fe1fead36f96659103781a50ecee584dbf789a21672ab9db5c2d",
     "error": "replayed"
    },
    {
     "name": "an older frame",
-    "frame": "434c020200000000212c3f9cfd3f167f218baac7de3cfbcd5aeac4a12aabfc00f00f64d2ca",
+    "frame": "434c020200000000212f3be49219d51f008ebbc6c33a3d5e6699e1e8e595261ceba14f10ebee1b061ea221bb",
     "error": "replayed"
    },
    {

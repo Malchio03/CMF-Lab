@@ -1,47 +1,72 @@
 package dev.cmflab.core
 
+import dev.cmflab.core.PlayerId.METROLIST
+import dev.cmflab.core.PlayerId.SPOTIFY
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
 class MusicFeatureTest {
-    private class FakePlayer(playback: Playback, title: String, val supported: Set<MusicAction> = MusicAction.entries.toSet()) : MediaPlayer {
-        override var state = Message.Player(playback, title, "Artist")
-        val ran = mutableListOf<MusicAction>()
-        override fun supports(action: MusicAction) = action in supported
-        override fun run(action: MusicAction) {
-            ran += action
+    private class FakePlayer(
+        override val id: PlayerId, playback: Playback, title: String, val supported: Set<Control> = Control.entries.toSet(), volume: Int? = 40,
+    ) : MediaPlayer {
+        override var state = Message.Player(id, playback, title, "Artist", volume)
+        val ran = mutableListOf<Any>()
+        override fun supports(control: Control) = control in supported
+        override fun run(control: Control) {
+            ran += control
+        }
+
+        override fun setVolume(level: Int) {
+            ran += level
         }
     }
 
     private val players = mutableListOf<FakePlayer>()
     private val feature = MusicFeature { players }
 
-    private fun title() = (feature.state(Message.Sync(Topic.MUSIC))?.single() as Message.Player).title
+    private fun title(id: PlayerId) = (feature.state(Message.Sync(Topic.MUSIC, player = id))?.single() as Message.Player).title
 
     @Test
-    fun `the player that is heard comes before the ones that are paused`() {
-        players += FakePlayer(Playback.NONE, "idle")
-        players += FakePlayer(Playback.PAUSED, "podcast")
-        players += FakePlayer(Playback.PAUSED, "older")
-        assertEquals("podcast", title())
-        players += FakePlayer(Playback.PLAYING, "music")
-        assertEquals("music", title())
-        assertEquals(AckResult.DONE, feature.run(MusicAction.NEXT))
-        assertEquals(listOf(emptyList(), emptyList(), emptyList(), listOf(MusicAction.NEXT)), players.map { it.ran })
+    fun `of the sessions of an app, the one that is heard comes before the ones that are paused`() {
+        players += FakePlayer(SPOTIFY, Playback.NONE, "idle")
+        players += FakePlayer(SPOTIFY, Playback.PAUSED, "podcast")
+        players += FakePlayer(SPOTIFY, Playback.PAUSED, "older")
+        assertEquals("podcast", title(SPOTIFY))
+        players += FakePlayer(SPOTIFY, Playback.PLAYING, "music")
+        assertEquals("music", title(SPOTIFY))
+        assertEquals(AckResult.DONE, feature.run(MusicAction(SPOTIFY, Control.NEXT)))
+        assertEquals(listOf(emptyList(), emptyList(), emptyList(), listOf<Any>(Control.NEXT)), players.map { it.ran })
+    }
+
+    @Test
+    fun `a command never reaches the other app, even if only that one is heard`() {
+        players += FakePlayer(SPOTIFY, Playback.PLAYING, "music")
+        assertEquals("", title(METROLIST))
+        assertEquals(AckResult.NO_TARGET, feature.run(MusicAction(METROLIST, Control.PAUSE)))
+        assertEquals(AckResult.NO_TARGET, feature.run(VolumeAction(METROLIST, 100)))
+        assertEquals(emptyList<Any>(), players.single().ran)
     }
 
     @Test
     fun `without a player there is nothing to play and no target`() {
-        assertEquals(listOf(Message.Player(Playback.NONE, "", "")), feature.state(Message.Sync(Topic.MUSIC)))
-        assertEquals(AckResult.NO_TARGET, feature.run(MusicAction.PLAY))
-        players += FakePlayer(Playback.NONE, "idle")
-        assertEquals(AckResult.NO_TARGET, feature.run(MusicAction.PLAY))
+        assertEquals(listOf(Message.Player(SPOTIFY, Playback.NONE)), feature.state(Message.Sync(Topic.MUSIC, player = SPOTIFY)))
+        assertEquals(AckResult.NO_TARGET, feature.run(MusicAction(SPOTIFY, Control.PLAY)))
+        players += FakePlayer(SPOTIFY, Playback.NONE, "idle")
+        assertEquals(AckResult.NO_TARGET, feature.run(MusicAction(SPOTIFY, Control.PLAY)))
     }
 
     @Test
-    fun `an action that the player does not offer is not tried`() {
-        players += FakePlayer(Playback.PLAYING, "advertisement", setOf(MusicAction.PAUSE))
-        assertEquals(AckResult.UNSUPPORTED, feature.run(MusicAction.NEXT))
-        assertEquals(emptyList<MusicAction>(), players.single().ran)
+    fun `what the player does not offer is not tried`() {
+        players += FakePlayer(SPOTIFY, Playback.PLAYING, "advertisement", setOf(Control.PAUSE), volume = null)
+        assertEquals(AckResult.UNSUPPORTED, feature.run(MusicAction(SPOTIFY, Control.NEXT)))
+        assertEquals(AckResult.UNSUPPORTED, feature.run(VolumeAction(SPOTIFY, 50)))
+        assertEquals(emptyList<Any>(), players.single().ran)
+    }
+
+    @Test
+    fun `the volume goes to the player as a level`() {
+        players += FakePlayer(METROLIST, Playback.PAUSED, "song")
+        assertEquals(AckResult.DONE, feature.run(VolumeAction(METROLIST, 55)))
+        assertEquals(listOf<Any>(55), players.single().ran)
     }
 }

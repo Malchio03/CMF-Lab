@@ -51,6 +51,7 @@ class NavigationFeature(private val source: MapSource, private val onChange: () 
     /** Whether positions are of any use now. */
     val needsPositions get() = trip.let { it != null && it.follower?.hasArrived != true }
 
+    /** Without a [destination] the trip ends. */
     fun go(destination: Destination?, travel: Travel) {
         trip = destination?.let { Trip(it, travel) }
         onChange()
@@ -81,7 +82,12 @@ class NavigationFeature(private val source: MapSource, private val onChange: () 
         }
     }
 
-    override fun run(action: Action): AckResult? = null
+    override fun run(action: Action): AckResult? {
+        if (action != EndTripAction) return null
+        if (trip == null) return AckResult.NO_TARGET
+        go(null, Travel.FOOT)
+        return AckResult.DONE
+    }
 
     val destination get() = trip?.destination
 

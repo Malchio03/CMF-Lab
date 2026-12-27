@@ -2,8 +2,9 @@
 //! implementation, `scripts/cmflab.py`, wrote the file.
 
 use cmflab_protocol::{
-    AckResult, Action, ChatLine, CodeError, DecodeError, Directions, Greeting, HelloId, Lines, Message, Navigation,
-    OpenError, PairingCode, PairingKey, Playback, PlayerState, Replies, Text, Topic, Turn, answer, read_hello,
+    AckResult, Action, ChatLine, CodeError, Control, DecodeError, Directions, Greeting, HelloId, Lines, Message,
+    Navigation, OpenError, PairingCode, PairingKey, Playback, PlayerId, PlayerState, Replies, Text, Topic, Turn,
+    answer, read_hello,
 };
 use serde_json::{Value, json};
 
@@ -35,10 +36,15 @@ fn expected(vector: &Value) -> Message<'_> {
     let id = || number(vector, "id") as u16;
     let chat = || number(vector, "chat") as u16;
     let small = |field| number(vector, field) as u8;
+    let player = || match text(vector, "player") {
+        "spotify" => PlayerId::Spotify,
+        "metrolist" => PlayerId::Metrolist,
+        other => panic!("unknown player {other}"),
+    };
     match text(vector, "kind") {
         "sync" => Message::Sync(match text(vector, "topic") {
             "none" => Topic::None,
-            "music" => Topic::Music,
+            "music" => Topic::Music(player()),
             "messages" => Topic::Messages,
             "map" => Topic::Map,
             "chat" => Topic::Chat(chat()),
@@ -47,10 +53,12 @@ fn expected(vector: &Value) -> Message<'_> {
         "command" => Message::Command {
             id: id(),
             action: match text(vector, "action") {
-                "play" => Action::Play,
-                "pause" => Action::Pause,
-                "next" => Action::Next,
-                "previous" => Action::Previous,
+                "play" => Action::Music(player(), Control::Play),
+                "pause" => Action::Music(player(), Control::Pause),
+                "next" => Action::Music(player(), Control::Next),
+                "previous" => Action::Music(player(), Control::Previous),
+                "volume" => Action::Volume(player(), small("level")),
+                "end_trip" => Action::EndTrip,
                 "reply" => Action::Reply { chat: chat(), text: Text::of(text(vector, "text")) },
                 other => panic!("unknown action {other}"),
             },
@@ -74,6 +82,11 @@ fn expected(vector: &Value) -> Message<'_> {
                 "playing" => Playback::Playing,
                 other => panic!("unknown playback {other}"),
             },
+            player: player(),
+            volume: Some(small("volume")).filter(|&volume| volume != 255),
+            speed: small("speed"),
+            position: number(vector, "position") as u16,
+            duration: number(vector, "duration") as u16,
             title: text(vector, "title"),
             artist: text(vector, "artist"),
         }),
@@ -91,7 +104,7 @@ fn expected(vector: &Value) -> Message<'_> {
         }
         "replies" => {
             let texts: Vec<_> = vector["texts"].as_array().unwrap().iter().map(|t| t.as_str().unwrap()).collect();
-            Message::Replies(Replies::new(&texts))
+            Message::Replies(if vector["open"] == true { Replies::new(&texts) } else { Replies::closed() })
         }
         "directions" => Message::Directions(Directions {
             state: match text(vector, "state") {

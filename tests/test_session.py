@@ -28,7 +28,8 @@ class SessionTest(unittest.TestCase):
         peer = Peer(watch.port, phone)
         log = watch.finish()
         self.assertEqual(peer.commands(), [cmflab.ACTIONS["next"], cmflab.ACTIONS["pause"]])
-        self.assertEqual((phone.track, phone.playing), (1, False))
+        player = phone.players["spotify"]
+        self.assertEqual((player.track, player.playing), (1, False))
         self.assertEqual([e["reason"] for e in log if e["ev"] == "end"], ["exit"])
         # nothing readable on the air, in either direction
         air = b"".join(peer.frames) + b"".join(bytes.fromhex(e["hex"]) for e in log if e["ev"] == "msg" and "hex" in e)
@@ -81,7 +82,7 @@ class SessionTest(unittest.TestCase):
         peer = Peer(second.port, phone)
         second.finish()
         self.assertEqual(phone.pairing.last[0], 2)
-        self.assertIn(bytes([cmflab.SYNC, cmflab.TOPICS["music"]]), peer.heard)
+        self.assertIn(cmflab.encode("sync", topic="music", player="spotify"), peer.heard)
 
     def test_a_command_given_while_the_link_is_down_never_runs(self):
         script = PAIR + f"{tap('music')}; wait 700; {tap('next')}; wait 1500; {tap('play')}; wait 400; shot asked; wait 4200; shot unknown; wait 1200"
@@ -97,8 +98,8 @@ class SessionTest(unittest.TestCase):
         heard = len(peer.heard)
         watch.finish()
         self.assertEqual(peer.commands(), [cmflab.ACTIONS["next"]])
-        self.assertTrue(phone.playing)
-        self.assertEqual(peer.heard[heard], bytes([cmflab.SYNC, cmflab.TOPICS["music"]]), "the new session starts with SYNC")
+        self.assertTrue(phone.players["spotify"].playing)
+        self.assertEqual(peer.heard[heard], cmflab.encode("sync", topic="music", player="spotify"), "the new session starts with SYNC")
 
 
 if __name__ == "__main__":

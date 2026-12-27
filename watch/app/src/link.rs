@@ -340,7 +340,10 @@ impl Link {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use cmflab_protocol::{PairingKey, Playback, PlayerState, answer, read_hello};
+    use cmflab_protocol::{Control, PairingKey, Playback, PlayerId, PlayerState, answer, read_hello};
+
+    const NEXT: Action = Action::Music(PlayerId::Spotify, Control::Next);
+    const MUSIC: Topic = Topic::Music(PlayerId::Metrolist);
 
     fn pairing() -> Pairing {
         Pairing { key: PairingKey::from_bytes([5; 32]), epoch: 3 }
@@ -444,14 +447,14 @@ pub(crate) mod tests {
         link.receive(welcome.as_bytes(), 0);
         phone.hear(send(&mut link, 0));
         link.receive(welcome.as_bytes(), 0);
-        ordered(&mut link, &mut phone, Action::Next, 0); // the counters did not start again
+        ordered(&mut link, &mut phone, NEXT, 0); // the counters did not start again
     }
 
     #[test]
     fn an_acknowledged_command_leaves_no_notice() {
         let (mut link, mut phone) = connected();
-        let id = ordered(&mut link, &mut phone, Action::Next, 0);
-        assert_eq!(link.notice(), Some(Notice::Requested(Action::Next)));
+        let id = ordered(&mut link, &mut phone, NEXT, 0);
+        assert_eq!(link.notice(), Some(Notice::Requested(NEXT)));
         link.receive(phone.say(Message::Ack { id, result: AckResult::Done }).as_bytes(), 100);
         assert_eq!(link.notice(), None);
     }
@@ -459,7 +462,7 @@ pub(crate) mod tests {
     #[test]
     fn a_refused_command_says_why_for_a_while() {
         let (mut link, mut phone) = connected();
-        let id = ordered(&mut link, &mut phone, Action::Next, 0);
+        let id = ordered(&mut link, &mut phone, NEXT, 0);
         link.receive(phone.say(Message::Ack { id, result: AckResult::NoTarget }).as_bytes(), 100);
         assert_eq!(link.notice(), Some(Notice::Refused(AckResult::NoTarget)));
         assert_eq!(link.next_in(100), NOTICE_MS);
@@ -470,20 +473,20 @@ pub(crate) mod tests {
     #[test]
     fn every_command_has_its_own_id() {
         let (mut link, mut phone) = connected();
-        assert_eq!(ordered(&mut link, &mut phone, Action::Next, 0), 1);
-        assert_eq!(ordered(&mut link, &mut phone, Action::Next, 0), 2);
+        assert_eq!(ordered(&mut link, &mut phone, NEXT, 0), 1);
+        assert_eq!(ordered(&mut link, &mut phone, NEXT, 0), 2);
         link.next_id = u16::MAX;
-        assert_eq!(ordered(&mut link, &mut phone, Action::Next, 0), u16::MAX);
-        assert_eq!(ordered(&mut link, &mut phone, Action::Next, 0), 1);
+        assert_eq!(ordered(&mut link, &mut phone, NEXT, 0), u16::MAX);
+        assert_eq!(ordered(&mut link, &mut phone, NEXT, 0), 1);
     }
 
     #[test]
     fn silence_after_a_command_makes_it_unknown_and_never_repeats_it() {
         let (mut link, mut phone) = connected();
-        ordered(&mut link, &mut phone, Action::Next, 0);
+        ordered(&mut link, &mut phone, NEXT, 0);
         assert!(link.next_frame(ANSWER_WITHIN_MS - 1).is_none());
         let hello = send(&mut link, ANSWER_WITHIN_MS).expect("a new HELLO");
-        assert_eq!(link.notice(), Some(Notice::Unknown(Action::Next)));
+        assert_eq!(link.notice(), Some(Notice::Unknown(NEXT)));
 
         let (welcome, mut phone) = Phone::welcome(&pairing().key, &hello);
         link.receive(welcome.as_bytes(), 5000);
@@ -524,11 +527,11 @@ pub(crate) mod tests {
     #[test]
     fn a_failed_send_ends_the_session() {
         let (mut link, _) = connected();
-        link.command(Action::Next);
+        link.command(NEXT);
         link.next_frame(0).unwrap();
         link.sent(Sent::NoPhone, 0);
         assert_eq!(link.status(), Status::NoPhone);
-        link.command(Action::Next);
+        link.command(NEXT);
         assert!(link.next_frame(10).is_none(), "a command must not wait for the next connection");
         assert_eq!(link.next_in(0), HELLO_EVERY_MS, "no busy loop while nobody listens");
     }
@@ -536,28 +539,28 @@ pub(crate) mod tests {
     #[test]
     fn a_full_queue_drops_the_command_and_keeps_the_sync() {
         let (mut link, mut phone) = connected();
-        link.command(Action::Next);
+        link.command(NEXT);
         link.next_frame(0).unwrap();
         link.sent(Sent::QueueFull, 0);
         assert_eq!((link.status(), link.notice()), (Status::Ready, Some(Notice::Busy)));
         assert!(link.next_frame(1).is_none());
 
-        link.show(Topic::Music);
+        link.show(MUSIC);
         link.next_frame(1).unwrap();
         link.sent(Sent::QueueFull, 1);
         assert!(link.next_frame(2).is_none());
         assert_eq!(link.next_in(1), RETRY_MS);
         let sync = phone.hear(send(&mut link, 1 + RETRY_MS));
-        assert_eq!(Message::decode(sync.as_bytes()), Ok(Message::Sync(Topic::Music)));
+        assert_eq!(Message::decode(sync.as_bytes()), Ok(Message::Sync(MUSIC)));
     }
 
     #[test]
     fn showing_and_resuming_ask_for_the_state() {
         let (mut link, mut phone) = connected();
-        link.show(Topic::Music);
+        link.show(MUSIC);
         assert_eq!(link.next_in(0), 0);
-        assert_eq!(Message::decode(phone.hear(send(&mut link, 0)).as_bytes()), Ok(Message::Sync(Topic::Music)));
-        link.show(Topic::Music);
+        assert_eq!(Message::decode(phone.hear(send(&mut link, 0)).as_bytes()), Ok(Message::Sync(MUSIC)));
+        link.show(MUSIC);
         assert!(link.next_frame(0).is_none());
         // an hour later, hidden all the time: the silence is not the phone's fault
         link.resumed(3_600_000);
@@ -568,7 +571,12 @@ pub(crate) mod tests {
     #[test]
     fn other_messages_are_passed_on() {
         let (mut link, mut phone) = connected();
-        let state = Message::Player(PlayerState { playback: Playback::Playing, title: "T", artist: "A" });
+        let state = Message::Player(PlayerState {
+            playback: Playback::Playing,
+            title: "T",
+            artist: "A",
+            ..PlayerState::none(PlayerId::Spotify)
+        });
         let plain = link.receive(phone.say(state).as_bytes(), 0).unwrap();
         assert_eq!(Message::decode(plain.as_bytes()), Ok(state));
     }

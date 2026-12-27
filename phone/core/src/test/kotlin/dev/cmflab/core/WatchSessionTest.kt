@@ -23,17 +23,21 @@ class FakeWatch(private val key: PairingKey) {
     fun hear(frames: List<ByteArray>) = frames.map { Message.decode(checkNotNull(channel?.open(it)) { "refused" }) }
 }
 
+private val NEXT = MusicAction(PlayerId.SPOTIFY, Control.NEXT)
+private val SYNC = Message.Sync(Topic.MUSIC, player = PlayerId.SPOTIFY)
+
 class WatchSessionTest {
     private val key = PairingKey.of(PairingCode.random())
     private val remembered = mutableListOf<HelloId>()
     private val music = object : Feature {
         val ran = mutableListOf<Action>()
-        var title = "One"
-        override fun state(shown: Message.Sync) =
-            if (shown.topic == Topic.MUSIC) listOf(Message.Player(Playback.PLAYING, title, "Artist")) else null
-        override fun run(action: Action) = if (action is MusicAction) AckResult.DONE.also { ran += action } else null
+        var player = Message.Player(PlayerId.SPOTIFY, Playback.PLAYING, "One", "Artist", speed = 10, position = 30)
+        var onRun = {}
+        override fun state(shown: Message.Sync) = if (shown.topic == Topic.MUSIC) listOf(player) else null
+        override fun run(action: Action) = if (action is MusicAction) AckResult.DONE.also { ran += action; onRun() } else null
     }
-    private val session = WatchSession(Pairing(key), listOf(music)) { remembered += it }
+    private var now = 0L
+    private val session = WatchSession(Pairing(key), listOf(music), { now }) { remembered += it }
 
     private fun open(epoch: Long = 1, number: Long = 0): FakeWatch {
         val watch = FakeWatch(key)
@@ -45,33 +49,61 @@ class WatchSessionTest {
     @Test
     fun `sync brings the state and then its changes`() {
         val watch = open()
-        assertEquals(listOf(Message.Player(Playback.PLAYING, "One", "Artist")), watch.hear(session.receive(watch.say(Message.Sync(Topic.MUSIC)))))
-        music.title = "Two"
-        assertEquals(listOf(Message.Player(Playback.PLAYING, "Two", "Artist")), watch.hear(session.changed()))
+        assertEquals(listOf(music.player), watch.hear(session.receive(watch.say(SYNC))))
+        music.player = music.player.copy(title = "Two")
+        assertEquals(listOf(music.player), watch.hear(session.changed()))
         assertTrue(session.changed().isEmpty(), "the watch knows it already")
         watch.hear(session.receive(watch.say(Message.Sync(Topic.NONE)))).let { assertEquals(listOf(Message.Pong), it) }
         assertTrue(session.changed().isEmpty(), "nobody is looking")
     }
 
     @Test
+    fun `a track that just plays is no news, a jump is`() {
+        val watch = open()
+        watch.hear(session.receive(watch.say(SYNC)))
+        for (second in 1..60) {
+            now = second * 1000L
+            music.player = music.player.copy(position = 30 + second)
+            assertTrue(session.changed().isEmpty(), "after $second s")
+        }
+        music.player = music.player.copy(position = 10)
+        assertEquals(listOf(music.player), watch.hear(session.changed()))
+        now += 60_000 // it stands still, although it said that it plays
+        assertEquals(listOf(music.player), watch.hear(session.changed()))
+    }
+
+    @Test
+    fun `what a command changes is told after its answer and only once`() {
+        val watch = open()
+        watch.hear(session.receive(watch.say(SYNC)))
+        music.onRun = {
+            music.player = music.player.copy(title = "Two")
+            assertTrue(session.changed().isEmpty())
+        }
+        val answer = watch.hear(session.receive(watch.say(Message.Command(1, NEXT))))
+        assertEquals(listOf(Message.Ack(1, AckResult.DONE), music.player), answer)
+        assertTrue(session.changed().isEmpty())
+    }
+
+    @Test
     fun `a command runs once and is answered before the new state`() {
         val watch = open()
-        watch.hear(session.receive(watch.say(Message.Sync(Topic.MUSIC))))
-        val command = watch.say(Message.Command(7, MusicAction.NEXT))
+        watch.hear(session.receive(watch.say(SYNC)))
+        val command = watch.say(Message.Command(7, NEXT))
         val answer = watch.hear(session.receive(command))
         assertEquals(Message.Ack(7, AckResult.DONE), answer[0])
         assertTrue(answer[1] is Message.Player)
         assertTrue(session.receive(command).isEmpty(), "a repeated frame")
-        assertEquals(listOf<Action>(MusicAction.NEXT), music.ran)
+        assertEquals(listOf<Action>(NEXT), music.ran)
     }
 
     @Test
     fun `a command without a feature is unsupported`() {
-        val bare = WatchSession(Pairing(key), emptyList()) {}
+        val bare = WatchSession(Pairing(key), emptyList(), { 0 }) {}
         val watch = FakeWatch(key)
         val hello = watch.hello(1, 0)
         watch.welcomed(hello, bare.receive(hello).single())
-        val answer = watch.hear(bare.receive(watch.say(Message.Command(1, MusicAction.PLAY))))
+        val answer = watch.hear(bare.receive(watch.say(Message.Command(1, NEXT))))
         assertEquals(Message.Ack(1, AckResult.UNSUPPORTED), answer[0])
     }
 
@@ -82,7 +114,7 @@ class WatchSessionTest {
         assertEquals(listOf(HelloId(4, 2)), remembered)
         assertTrue(session.receive(hello).isEmpty())
         assertTrue(session.receive(FakeWatch(key).hello(4, 1)).isEmpty())
-        val restarted = WatchSession(Pairing(key, remembered.last()), emptyList()) {}
+        val restarted = WatchSession(Pairing(key, remembered.last()), emptyList(), { 0 }) {}
         assertTrue(restarted.receive(hello).isEmpty())
         assertEquals(1, restarted.receive(FakeWatch(key).hello(5, 0)).size)
     }
@@ -103,7 +135,7 @@ class WatchSessionTest {
         val watch = open()
         watch.hear(session.receive(watch.say(Message.Ping)))
         assertTrue(session.isOpen)
-        val late = watch.say(Message.Command(1, MusicAction.NEXT))
+        val late = watch.say(Message.Command(1, NEXT))
         session.linkLost()
         assertTrue(session.receive(late).isEmpty())
         assertTrue(music.ran.isEmpty())

@@ -14,10 +14,20 @@ enum class AckResult(internal val code: Int) { DONE(0), UNSUPPORTED(1), NO_TARGE
 /** What the user asked for on the watch. */
 sealed interface Action
 
-enum class MusicAction(internal val code: Int) : Action { PLAY(1), PAUSE(2), NEXT(3), PREVIOUS(4) }
+/** The players that the watch knows. */
+enum class PlayerId(internal val code: Int) { SPOTIFY(1), METROLIST(2) }
+
+enum class Control(internal val code: Int) { PLAY(1), PAUSE(2), NEXT(3), PREVIOUS(4) }
+
+data class MusicAction(val player: PlayerId, val control: Control) : Action
+
+/** [level] is from 0 to 100. */
+data class VolumeAction(val player: PlayerId, val level: Int) : Action
 
 /** An answer to a chat, with the text that the user read on the watch. */
 data class ReplyAction(val chat: Int, val text: String) : Action
+
+data object EndTripAction : Action
 
 enum class Progress(internal val code: Int) { IDLE(0), SEARCHING(1), UNDERWAY(2), OFF_ROUTE(3), ARRIVED(4), FAILED(5) }
 
@@ -33,20 +43,28 @@ data class MapLine(val route: Boolean, val points: List<Point>) {
 /** The messages of protocol/README.md. */
 sealed interface Message {
     // watch to phone
-    /** [chat] is the number of a chat, only with the topic CHAT. */
-    data class Sync(val topic: Topic, val chat: Int = 0) : Message
+    /** [player] is only there with the topic MUSIC, and [chat], the number of a chat, with the topic CHAT. */
+    data class Sync(val topic: Topic, val chat: Int = 0, val player: PlayerId? = null) : Message
     data class Command(val id: Int, val action: Action) : Message
     data object Ping : Message
 
     // phone to watch
     data class Ack(val id: Int, val result: AckResult) : Message
     data object Pong : Message
-    data class Player(val playback: Playback, val title: String, val artist: String) : Message
+    /**
+     * [volume] is from 0 to 100, or null if it cannot be changed. The watch moves [position] on by itself, [speed]
+     * tenths of a second in a second. Both times are seconds; a [duration] of 0 is unknown.
+     */
+    data class Player(
+        val player: PlayerId, val playback: Playback, val title: String = "", val artist: String = "",
+        val volume: Int? = null, val speed: Int = 0, val position: Int = 0, val duration: Int = 0,
+    ) : Message
     data object NoChats : Message
     data class ChatLine(val index: Int, val count: Int, val chat: Int, val name: String, val preview: String) : Message
     data class ChatGone(val chat: Int) : Message
     data class ChatText(val chat: Int, val part: Int, val parts: Int, val text: String) : Message
-    data class Replies(val texts: List<String>) : Message
+    /** The answers to choose from; [open] is false for a chat that takes none at all. */
+    data class Replies(val open: Boolean, val texts: List<String>) : Message
     data class Directions(
         val state: Progress, val turn: Turn = Turn.STRAIGHT, val distance: Int = 0, val remaining: Long = 0, val minutes: Int = 0,
         val street: String = "",
@@ -58,13 +76,18 @@ sealed interface Message {
         when (val message = this@Message) {
             is Sync -> {
                 byte(SYNC).byte(message.topic.code)
+                if (message.topic == Topic.MUSIC) byte(requireNotNull(message.player).code)
                 if (message.topic == Topic.CHAT) id(message.chat)
             }
             is Command -> byte(COMMAND).id(message.id).action(message.action)
             Ping -> byte(PING)
             is Ack -> byte(ACK).id(message.id).byte(message.result.code)
             Pong -> byte(PONG)
-            is Player -> byte(PLAYER).byte(message.playback.code).text(message.title, TITLE_MAX).text(message.artist, ARTIST_MAX)
+            is Player -> {
+                byte(PLAYER).byte(message.player.code).byte(message.playback.code).byte(message.volume ?: VOLUME_FIXED)
+                number(message.speed.toLong(), 1).number(message.position.toLong(), 2).number(message.duration.toLong(), 2)
+                text(message.title, TITLE_MAX).text(message.artist, ARTIST_MAX)
+            }
             NoChats -> byte(CHAT).byte(0).byte(0)
             is ChatLine -> byte(CHAT).byte(message.index).byte(message.count).id(message.chat)
                 .text(message.name, NAME_MAX).text(message.preview, PREVIEW_MAX)
@@ -72,8 +95,9 @@ sealed interface Message {
             is ChatText -> byte(CHAT_TEXT).id(message.chat).byte(message.part).byte(message.parts).text(message.text, TEXT_MAX)
             is Replies -> {
                 require(message.texts.size <= REPLIES_MAX && message.texts.none(String::isEmpty))
-                byte(REPLIES).byte(message.texts.size)
-                message.texts.forEach { text(it, REPLY_MAX) }
+                require(message.open || message.texts.isEmpty())
+                byte(REPLIES).byte(if (message.open) 1 else 0).byte(message.texts.size)
+                message.texts.forEach { text(it, QUICK_REPLY_MAX) }
             }
             is Directions -> {
                 byte(DIRECTIONS).byte(message.state.code).byte(message.turn.code)
@@ -88,15 +112,17 @@ sealed interface Message {
     }.bytes()
 
     companion object {
-        const val TITLE_MAX = 60
-        const val ARTIST_MAX = 40
+        const val TITLE_MAX = 56
+        const val ARTIST_MAX = 37
         const val CHATS_MAX = 4
         const val NAME_MAX = 32
         const val PREVIEW_MAX = 64
         const val TEXT_MAX = 96
         const val PARTS_MAX = 2
         const val REPLIES_MAX = 4
-        const val REPLY_MAX = 24
+        /** A reply, typed or chosen, and one of those to choose from. */
+        const val REPLY_MAX = 96
+        const val QUICK_REPLY_MAX = 24
         const val STREET_MAX = 48
         const val MAP_PARTS_MAX = 3
         const val LINES_MAX = Wire.MAX_PLAIN - 3
@@ -120,15 +146,22 @@ sealed interface Message {
             val message = when (reader.byte()) {
                 SYNC -> {
                     val topic = reader.oneOf(Topic.entries, Topic::code)
-                    Sync(topic, if (topic == Topic.CHAT) reader.id() else 0)
+                    when (topic) {
+                        Topic.MUSIC -> Sync(topic, player = reader.player())
+                        Topic.CHAT -> Sync(topic, reader.id())
+                        else -> Sync(topic)
+                    }
                 }
                 COMMAND -> Command(reader.id(), reader.action())
                 PING -> Ping
                 ACK -> Ack(reader.id(), reader.oneOf(AckResult.entries, AckResult::code))
                 PONG -> Pong
-                PLAYER -> Player(
-                    reader.oneOf(Playback.entries, Playback::code), reader.text(TITLE_MAX), reader.text(ARTIST_MAX),
-                )
+                PLAYER -> {
+                    val (player, playback) = reader.player() to reader.oneOf(Playback.entries, Playback::code)
+                    val (volume, speed) = reader.volumeOrFixed() to reader.byte()
+                    val (position, duration) = reader.number(2).toInt() to reader.number(2).toInt()
+                    Player(player, playback, reader.text(TITLE_MAX), reader.text(ARTIST_MAX), volume, speed, position, duration)
+                }
                 CHAT -> {
                     val (index, count) = reader.place(CHATS_MAX)
                     if (count == 0) NoChats else ChatLine(index, count, reader.id(), reader.text(NAME_MAX), reader.text(PREVIEW_MAX))
@@ -146,7 +179,10 @@ sealed interface Message {
                     val (part, parts) = reader.place(MAP_PARTS_MAX)
                     MapPart(part, parts, if (parts == 0) emptyList() else reader.lines())
                 }
-                REPLIES -> Replies(List(reader.count(REPLIES_MAX)) { reader.reply() })
+                REPLIES -> {
+                    val open = reader.count(1) == 1
+                    Replies(open, List(reader.count(if (open) REPLIES_MAX else 0)) { reader.reply(QUICK_REPLY_MAX) })
+                }
                 else -> throw DecodeException(DecodeError.UNKNOWN_KIND)
             }
             reader.end()
@@ -156,6 +192,9 @@ sealed interface Message {
 }
 
 private const val REPLY = 5
+private const val VOLUME = 6
+private const val END_TRIP = 7
+private const val VOLUME_FIXED = 0xFF
 private const val ROUTE = 0x80
 
 enum class DecodeError { UNKNOWN_KIND, BAD_ID, BAD_LENGTH, BAD_VALUE, BAD_TEXT }
@@ -195,7 +234,9 @@ private class Writer {
 
     fun action(action: Action) = apply {
         when (action) {
-            is MusicAction -> byte(action.code)
+            is MusicAction -> byte(action.control.code).byte(action.player.code)
+            is VolumeAction -> byte(VOLUME).byte(action.player.code).byte(action.level)
+            EndTripAction -> byte(END_TRIP)
             is ReplyAction -> byte(REPLY).id(action.chat).text(action.text, Message.REPLY_MAX)
         }
     }
@@ -227,10 +268,22 @@ private class Reader(private val bytes: ByteArray) {
     }
 
     fun action(): Action {
-        val code = byte()
-        if (code == REPLY) return ReplyAction(id(), reply())
-        return MusicAction.entries.find { it.code == code } ?: fail(DecodeError.BAD_VALUE)
+        return when (val code = byte()) {
+            REPLY -> ReplyAction(id(), reply(Message.REPLY_MAX))
+            VOLUME -> VolumeAction(player(), volume(byte()))
+            END_TRIP -> EndTripAction
+            else -> {
+                val control = Control.entries.find { it.code == code } ?: fail(DecodeError.BAD_VALUE)
+                MusicAction(player(), control)
+            }
+        }
     }
+
+    fun player(): PlayerId = oneOf(PlayerId.entries, PlayerId::code)
+
+    fun volumeOrFixed(): Int? = byte().let { if (it == VOLUME_FIXED) null else volume(it) }
+
+    private fun volume(level: Int): Int = if (level > 100) fail(DecodeError.BAD_VALUE) else level
 
     fun number(size: Int): Long = (0 until size).sumOf { byte().toLong() shl 8 * it }
 
@@ -245,7 +298,7 @@ private class Reader(private val bytes: ByteArray) {
         } while (at < bytes.size)
     }
 
-    fun reply(): String = text(Message.REPLY_MAX).ifEmpty { fail(DecodeError.BAD_LENGTH) }
+    fun reply(max: Int): String = text(max).ifEmpty { fail(DecodeError.BAD_LENGTH) }
 
     fun count(max: Int): Int = byte().also { if (it > max) fail(DecodeError.BAD_VALUE) }
 

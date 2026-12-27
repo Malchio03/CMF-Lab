@@ -4,6 +4,7 @@ import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import dev.cmflab.core.PlayerId
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -17,10 +18,14 @@ class MusicTest : WatchTest() {
     private lateinit var session: MediaSession
 
     @After
-    fun release() = session.release()
+    fun release() {
+        session.release()
+        store.setPlayer(PlayerId.SPOTIFY, "")
+    }
 
     @Test
     fun theWatchControlsAMediaSession() {
+        store.setPlayer(PlayerId.SPOTIFY, context.packageName)
         session = player()
         allowNotificationAccess()
         WatchService.startIfWanted(context)

@@ -19,11 +19,14 @@ HELLO, SEALED, WELCOME = 0x01, 0x02, 0x81
 SYNC, COMMAND, PING, ACK, PONG, PLAYER = 0x01, 0x02, 0x03, 0x81, 0x82, 0x83
 CHAT, CHAT_TEXT, REPLIES, DIRECTIONS, MAP = 0x84, 0x85, 0x86, 0x87, 0x88
 TOPICS = {"none": 0, "music": 1, "messages": 2, "map": 3, "chat": 4}
-ACTIONS = {"play": 1, "pause": 2, "next": 3, "previous": 4, "reply": 5}
+ACTIONS = {"play": 1, "pause": 2, "next": 3, "previous": 4, "reply": 5, "volume": 6, "end_trip": 7}
+PLAYERS = {"spotify": 1, "metrolist": 2}
+VOLUME_FIXED = 255
 RESULTS = {"done": 0, "unsupported": 1, "no_target": 2, "failed": 3}
 PLAYBACKS = {"none": 0, "paused": 1, "playing": 2}
-TITLE_MAX, ARTIST_MAX = 60, 40
-NAME_MAX, PREVIEW_MAX, TEXT_MAX, REPLY_MAX, STREET_MAX = 32, 64, 96, 24, 48
+TITLE_MAX, ARTIST_MAX = 56, 37
+NAME_MAX, PREVIEW_MAX, TEXT_MAX, STREET_MAX = 32, 64, 96, 48
+REPLY_MAX, QUICK_REPLY_MAX = 96, 24
 NAVIGATION = {"idle": 0, "searching": 1, "underway": 2, "off_route": 3, "arrived": 4, "failed": 5}
 TURNS = ["straight", "slight_left", "left", "sharp_left", "slight_right", "right", "sharp_right", "u_turn", "roundabout", "arrive"]
 
@@ -120,10 +123,22 @@ def encode(kind, **f):
     match kind:
         case "sync":
             topic = bytes([SYNC, TOPICS[f["topic"]]])
-            return topic + struct.pack("<H", f["chat"]) if f["topic"] == "chat" else topic
+            match f["topic"]:
+                case "music":
+                    return topic + bytes([PLAYERS[f["player"]]])
+                case "chat":
+                    return topic + struct.pack("<H", f["chat"])
+            return topic
         case "command":
             command = struct.pack("<BHB", COMMAND, f["id"], ACTIONS[f["action"]])
-            return command + struct.pack("<H", f["chat"]) + text(f["text"], REPLY_MAX) if f["action"] == "reply" else command
+            match f["action"]:
+                case "reply":
+                    return command + struct.pack("<H", f["chat"]) + text(f["text"], REPLY_MAX)
+                case "volume":
+                    return command + bytes([PLAYERS[f["player"]], f["level"]])
+                case "end_trip":
+                    return command
+            return command + bytes([PLAYERS[f["player"]]])
         case "ping":
             return bytes([PING])
         case "ack":
@@ -131,7 +146,8 @@ def encode(kind, **f):
         case "pong":
             return bytes([PONG])
         case "player":
-            state = bytes([PLAYER, PLAYBACKS[f["playback"]]])
+            state = bytes([PLAYER, PLAYERS[f["player"]], PLAYBACKS[f["playback"]], f["volume"], f["speed"]])
+            state += struct.pack("<HH", f["position"], f["duration"])
             return state + text(f["title"], TITLE_MAX) + text(f["artist"], ARTIST_MAX)
         case "no_chats":
             return bytes([CHAT, 0, 0])
@@ -143,7 +159,7 @@ def encode(kind, **f):
         case "chat_text":
             return struct.pack("<BHBB", CHAT_TEXT, f["chat"], f["part"], f["parts"]) + text(f["text"], TEXT_MAX)
         case "replies":
-            return bytes([REPLIES, len(f["texts"])]) + b"".join(text(t, REPLY_MAX) for t in f["texts"])
+            return bytes([REPLIES, f["open"], len(f["texts"])]) + b"".join(text(t, QUICK_REPLY_MAX) for t in f["texts"])
         case "directions":
             numbers = f["distance"], f["remaining"], f["minutes"]
             start = bytes([DIRECTIONS, NAVIGATION[f["state"]], TURNS.index(f["turn"])])

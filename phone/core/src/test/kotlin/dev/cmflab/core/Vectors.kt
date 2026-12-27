@@ -15,20 +15,28 @@ fun JSONObject.bytes(name: String): ByteArray = getString(name).hexToByteArray()
 fun JSONObject.message(): Message {
     fun <T : Enum<T>> oneOf(name: String, values: List<T>) = values.first { it.name == getString(name).uppercase() }
     return when (val kind = getString("kind")) {
-        "sync" -> Message.Sync(oneOf("topic", Topic.entries), optInt("chat"))
+        "sync" -> Message.Sync(oneOf("topic", Topic.entries), optInt("chat"), if (has("player")) oneOf("player", PlayerId.entries) else null)
         "command" -> Message.Command(
             getInt("id"),
-            if (getString("action") == "reply") ReplyAction(getInt("chat"), getString("text")) else oneOf("action", MusicAction.entries),
+            when (getString("action")) {
+                "reply" -> ReplyAction(getInt("chat"), getString("text"))
+                "volume" -> VolumeAction(oneOf("player", PlayerId.entries), getInt("level"))
+                "end_trip" -> EndTripAction
+                else -> MusicAction(oneOf("player", PlayerId.entries), oneOf("action", Control.entries))
+            },
         )
         "ping" -> Message.Ping
         "ack" -> Message.Ack(getInt("id"), oneOf("result", AckResult.entries))
         "pong" -> Message.Pong
-        "player" -> Message.Player(oneOf("playback", Playback.entries), getString("title"), getString("artist"))
+        "player" -> Message.Player(
+            oneOf("player", PlayerId.entries), oneOf("playback", Playback.entries), getString("title"), getString("artist"),
+            getInt("volume").takeIf { it != 255 }, getInt("speed"), getInt("position"), getInt("duration"),
+        )
         "no_chats" -> Message.NoChats
         "chat" -> Message.ChatLine(getInt("index"), getInt("count"), getInt("chat"), getString("name"), getString("preview"))
         "chat_gone" -> Message.ChatGone(getInt("chat"))
         "chat_text" -> Message.ChatText(getInt("chat"), getInt("part"), getInt("parts"), getString("text"))
-        "replies" -> Message.Replies(getJSONArray("texts").map { it as String })
+        "replies" -> Message.Replies(getBoolean("open"), getJSONArray("texts").map { it as String })
         "directions" -> Message.Directions(
             oneOf("state", Progress.entries), oneOf("turn", Turn.entries), getInt("distance"), getLong("remaining"), getInt("minutes"),
             getString("street"),

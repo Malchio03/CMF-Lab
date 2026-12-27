@@ -1,25 +1,41 @@
 package dev.cmflab.companion
 
 import android.content.Context
+import android.database.ContentObserver
+import android.media.AudioManager
 import android.media.MediaMetadata
+import android.media.VolumeProvider
 import android.media.session.MediaController
 import android.media.session.MediaSession
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.os.Handler
+import android.os.SystemClock
+import android.provider.Settings
 import android.util.Log
+import dev.cmflab.core.Control
 import dev.cmflab.core.MediaPlayer
 import dev.cmflab.core.Message
-import dev.cmflab.core.MusicAction
 import dev.cmflab.core.Playback
+import dev.cmflab.core.PlayerId
+import dev.cmflab.core.Volume
+import kotlin.math.roundToInt
 
 /**
- * The media sessions of the phone. Every player that shows controls on the lock screen has one, so nothing here is about
- * a particular app. [onChange] and all methods run on the thread of [handler].
+ * The media sessions of the players that the watch knows. Every player that shows controls on the lock screen has one, so
+ * nothing here is special to an app but its name. [onChange] and all methods run on the thread of [handler].
  */
-class MediaSessions(private val context: Context, private val handler: Handler, private val onChange: () -> Unit) {
+class MediaSessions(
+    private val context: Context, private val store: Store, private val handler: Handler, private val onChange: () -> Unit,
+) {
     private val manager = context.getSystemService(MediaSessionManager::class.java)
+    private val audio = context.getSystemService(AudioManager::class.java)
     private var followed = emptyMap<MediaSession.Token, Followed>()
+
+    /** Android tells nobody about the volume of the phone itself, but stores it in its settings. */
+    private val volumes = object : ContentObserver(handler) {
+        override fun onChange(selfChange: Boolean) = this@MediaSessions.onChange()
+    }
     private val listener = MediaSessionManager.OnActiveSessionsChangedListener { follow(it.orEmpty()) }
 
     val players: List<MediaPlayer> get() = followed.values.toList()
@@ -27,6 +43,7 @@ class MediaSessions(private val context: Context, private val handler: Handler, 
     /** Needs access to notifications. */
     fun start() {
         val access = NotificationAccess.component(context)
+        context.contentResolver.registerContentObserver(Settings.System.CONTENT_URI, true, volumes)
         try {
             manager.addOnActiveSessionsChangedListener(listener, access, handler)
             follow(manager.getActiveSessions(access))
@@ -36,6 +53,7 @@ class MediaSessions(private val context: Context, private val handler: Handler, 
     }
 
     fun stop() {
+        context.contentResolver.unregisterContentObserver(volumes)
         manager.removeOnActiveSessionsChangedListener(listener)
         follow(emptyList())
     }
@@ -43,12 +61,17 @@ class MediaSessions(private val context: Context, private val handler: Handler, 
     private fun follow(controllers: List<MediaController>) {
         val before = followed
         // keeps Android's order, and the callbacks of the sessions that are still there
-        followed = controllers.associate { it.sessionToken to (before[it.sessionToken] ?: Followed(it)) }
+        followed = buildMap {
+            for (controller in controllers) {
+                val id = PlayerId.entries.find { store.player(it) == controller.packageName } ?: continue
+                put(controller.sessionToken, before[controller.sessionToken] ?: Followed(id, controller))
+            }
+        }
         (before - followed.keys).values.forEach(Followed::stop)
         onChange()
     }
 
-    private inner class Followed(private val controller: MediaController) : MediaController.Callback(), MediaPlayer {
+    private inner class Followed(override val id: PlayerId, private val controller: MediaController) : MediaController.Callback(), MediaPlayer {
         init {
             controller.registerCallback(this, handler)
         }
@@ -59,39 +82,69 @@ class MediaSessions(private val context: Context, private val handler: Handler, 
 
         override fun onMetadataChanged(metadata: MediaMetadata?) = onChange()
 
+        override fun onAudioInfoChanged(info: MediaController.PlaybackInfo) = onChange()
+
         override val state: Message.Player
             get() {
                 val metadata = controller.metadata
                 fun text(vararg keys: String) = keys.firstNotNullOfOrNull { metadata?.getString(it)?.takeIf(String::isNotBlank) }.orEmpty()
+                val now = controller.playbackState
+                val speed = if (now?.state == PlaybackState.STATE_PLAYING) now.playbackSpeed else 0f
+                val since = if (speed == 0f) 0 else SystemClock.elapsedRealtime() - (now?.lastPositionUpdateTime ?: 0)
                 return Message.Player(
-                    playback(controller.playbackState?.state),
+                    id, playback(now?.state),
                     text(MediaMetadata.METADATA_KEY_TITLE, MediaMetadata.METADATA_KEY_DISPLAY_TITLE),
                     text(MediaMetadata.METADATA_KEY_ARTIST, MediaMetadata.METADATA_KEY_ALBUM_ARTIST, MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE),
+                    volume, (speed * 10).roundToInt(),
+                    // both are -1 if the player does not know them
+                    position = (((now?.position ?: 0) + (since * speed).toLong()) / 1000).toInt().coerceAtLeast(0),
+                    duration = ((metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0) / 1000).toInt().coerceAtLeast(0),
                 )
             }
 
-        override fun supports(action: MusicAction): Boolean {
-            val wanted = when (action) {
-                MusicAction.PLAY -> PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PLAY_PAUSE
-                MusicAction.PAUSE -> PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE
-                MusicAction.NEXT -> PlaybackState.ACTION_SKIP_TO_NEXT
-                MusicAction.PREVIOUS -> PlaybackState.ACTION_SKIP_TO_PREVIOUS
+        /** Of the loudspeaker or headphones that the player uses, unless it plays on another device. */
+        private val remote get() = controller.playbackInfo?.takeIf { it.playbackType == MediaController.PlaybackInfo.PLAYBACK_TYPE_REMOTE }
+
+        private val volume: Int?
+            get() {
+                val remote = remote
+                val fixed = if (remote == null) audio.isVolumeFixed else remote.volumeControl != VolumeProvider.VOLUME_CONTROL_ABSOLUTE
+                val (step, max) = if (remote == null) audio.getStreamVolume(MUSIC) to audio.getStreamMaxVolume(MUSIC) else remote.currentVolume to remote.maxVolume
+                return if (fixed || max <= 0) null else Volume(max).percent(step)
+            }
+
+        override fun setVolume(level: Int) {
+            val remote = remote
+            if (remote == null) {
+                audio.setStreamVolume(MUSIC, Volume(audio.getStreamMaxVolume(MUSIC)).step(level, audio.getStreamVolume(MUSIC)), 0)
+            } else {
+                controller.setVolumeTo(Volume(remote.maxVolume).step(level, remote.currentVolume), 0)
+            }
+        }
+
+        override fun supports(control: Control): Boolean {
+            val wanted = when (control) {
+                Control.PLAY -> PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PLAY_PAUSE
+                Control.PAUSE -> PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE
+                Control.NEXT -> PlaybackState.ACTION_SKIP_TO_NEXT
+                Control.PREVIOUS -> PlaybackState.ACTION_SKIP_TO_PREVIOUS
             }
             return (controller.playbackState?.actions ?: 0) and wanted != 0L
         }
 
-        override fun run(action: MusicAction) = with(controller.transportControls) {
-            when (action) {
-                MusicAction.PLAY -> play()
-                MusicAction.PAUSE -> pause()
-                MusicAction.NEXT -> skipToNext()
-                MusicAction.PREVIOUS -> skipToPrevious()
+        override fun run(control: Control) = with(controller.transportControls) {
+            when (control) {
+                Control.PLAY -> play()
+                Control.PAUSE -> pause()
+                Control.NEXT -> skipToNext()
+                Control.PREVIOUS -> skipToPrevious()
             }
         }
     }
 
     private companion object {
         const val TAG = "MediaSessions"
+        const val MUSIC = AudioManager.STREAM_MUSIC
 
         fun playback(state: Int?) = when (state) {
             // also while it loads or skips: the user wants to hear it, so the watch offers "pause"

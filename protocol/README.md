@@ -92,23 +92,27 @@ ChaCha20-Poly1305 (RFC 8439) with the key of the direction. Nonce: 4 zero bytes,
 
 | Kind | Name | Direction | Content after the kind byte |
 |---|---|---|---|
-| `01` | SYNC | watch → phone | `topic:u8`, then `chat:u16` if the topic is 4 |
-| `02` | COMMAND | watch → phone | `id:u16 action:u8`, then `chat:u16 text` if the action is 5 |
+| `01` | SYNC | watch → phone | `topic:u8`, then `player:u8` if the topic is 1, or `chat:u16` if it is 4 |
+| `02` | COMMAND | watch → phone | `id:u16 action:u8`, then what the action needs |
 | `03` | PING | watch → phone | none |
 | `81` | ACK | phone → watch | `id:u16 result:u8` |
 | `82` | PONG | phone → watch | none |
-| `83` | PLAYER | phone → watch | `playback:u8 title artist` |
+| `83` | PLAYER | phone → watch | `player:u8 playback:u8 volume:u8 speed:u8 position:u16 duration:u16 title artist` |
 | `84` | CHAT | phone → watch | `index:u8 count:u8`, then `chat:u16 name preview` unless the count is 0 |
 | `85` | CHAT TEXT | phone → watch | `chat:u16 part:u8 parts:u8`, then `text` unless `parts` is 0 |
-| `86` | REPLIES | phone → watch | `count:u8`, then so many texts |
+| `86` | REPLIES | phone → watch | `open:u8 count:u8`, then so many texts |
 | `87` | DIRECTIONS | phone → watch | `state:u8 turn:u8 distance:u16 remaining:u32 minutes:u16 street` |
 | `88` | MAP | phone → watch | `part:u8 parts:u8`, then lines unless `parts` is 0 |
 
 | Field | Values |
 |---|---|
-| `topic` | 0 none, 1 music, 2 messages (the list of chats), 3 map, 4 one chat |
+| `topic` | 0 none, 1 one music player, 2 messages (the list of chats), 3 map, 4 one chat |
 | `id` | 1 to 65535, then 1 again |
-| `action` | 1 play, 2 pause, 3 next, 4 previous, 5 reply |
+| `action` | 1 play, 2 pause, 3 next, 4 previous, each followed by `player:u8`; 5 reply, by `chat:u16 text`; 6 volume, by `player:u8 level:u8`; 7 end the trip |
+| `player` | 1 Spotify, 2 Metrolist |
+| `level`, `volume` | 0 to 100; a `volume` of 255 cannot be changed |
+| `speed` | how fast `position` moves, in tenths: 10 is normal, 0 stands still |
+| `position`, `duration` | seconds; a `duration` of 0 is unknown |
 | `result` | 0 done, 1 unsupported, 2 no target (no player, or what the command was about is gone), 3 failed |
 | `playback` | 0 nothing to play, 1 paused, 2 playing |
 | `chat` | 1 to 65535, chosen by the phone |
@@ -117,18 +121,20 @@ ChaCha20-Poly1305 (RFC 8439) with the key of the direction. Nonce: 4 zero bytes,
 | `distance`, `remaining` | metres to the next turn and to the destination; a `distance` of 65535 also means more |
 | `index`, `part` | from 0, always less than `count` or `parts`; 0 if that is 0 |
 | `count` | at most 4, for CHAT and for REPLIES |
+| `open` | 1 if the chat takes a reply; 0 if it does not, and then `count` is 0 |
 | `parts` | of a text at most 2, where 0 means that the chat is gone; of a map at most 3, where 0 means an empty map |
 
 A text is one length byte and that many bytes of UTF-8. The sender cuts longer text at a character boundary.
 
 | Text | Most bytes |
 |---|---|
-| `title` | 60 |
-| `artist` | 40 |
+| `title` | 56 |
+| `artist` | 37 |
 | `name` | 32 |
 | `preview` | 64 |
 | `text` of a chat, per part | 96 |
-| a reply | 24, and at least 1 |
+| `text` of a reply | 96, and at least 1 |
+| a reply to choose from | 24, and at least 1 |
 | `street` | 48; the destination while there is no next turn |
 
 ### Chats
@@ -137,11 +143,19 @@ The phone gives a chat a number when it appears and never uses that number for a
 mean the old one. After a restart it begins at a random number, for the same reason: a reply must not reach the wrong
 person. A chat that is gone keeps no number; a reply to it ends with "no target".
 
-A reply carries its text, not its place in the list. What the user read on the watch is what is sent, even if the list
-of replies was changed on the phone in the meantime.
+A reply carries its text, whether the user typed it or chose it, and not its place in the list. What the user read on
+the watch is what is sent, even if the list of replies was changed on the phone in the meantime.
 
 The state of topic 2 is one CHAT for each chat, the newest first. The state of topic 4 is the parts of the text and
 then REPLIES. None is longer than the four messages that the SDK's incoming queue holds.
+
+### Music
+
+The watch names the player in every command, because the user looks at one player while another one may be the one that
+is heard. The volume is a level and not a step, so an outdated screen cannot make it louder than what the user chose.
+
+The watch moves the position on by itself, with `speed`. The phone therefore sends nothing while a track just plays, and
+a new PLAYER when the position jumps.
 
 ### Map
 

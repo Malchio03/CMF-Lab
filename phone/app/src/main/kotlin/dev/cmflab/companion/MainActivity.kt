@@ -244,7 +244,7 @@ private fun MessagesCard(store: Store) {
         Text(stringResource(R.string.messages_replies))
         replies.forEachIndexed { index, reply ->
             OutlinedTextField(reply, { typed ->
-                if (typed.encodeToByteArray().size <= Message.REPLY_MAX) { // the watch would get it cut
+                if (typed.encodeToByteArray().size <= Message.QUICK_REPLY_MAX) { // the watch would get it cut
                     replies = replies.toMutableList().also { it[index] = typed }
                     store.quickReplies = replies
                 }

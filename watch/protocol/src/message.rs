@@ -2,8 +2,8 @@
 //! other side may run a different version, or have a bug.
 
 use crate::{
-    ARTIST_MAX, CHATS_MAX, MAP_PARTS_MAX, NAME_MAX, PARTS_MAX, PLAIN_MAX, PREVIEW_MAX, Plain, REPLIES_MAX, REPLY_MAX,
-    STREET_MAX, TEXT_MAX, TITLE_MAX, Text,
+    ARTIST_MAX, CHATS_MAX, MAP_PARTS_MAX, NAME_MAX, PARTS_MAX, PLAIN_MAX, PREVIEW_MAX, Plain, QUICK_REPLY_MAX,
+    REPLIES_MAX, REPLY_MAX, STREET_MAX, TEXT_MAX, TITLE_MAX, Text,
 };
 
 const SYNC: u8 = 0x01;
@@ -18,15 +18,23 @@ const REPLIES: u8 = 0x86;
 const DIRECTIONS: u8 = 0x87;
 const MAP: u8 = 0x88;
 
+const TOPIC_MUSIC: u8 = 1;
 const TOPIC_CHAT: u8 = 4;
+
 const REPLY: u8 = 5;
+const VOLUME: u8 = 6;
+const END_TRIP: u8 = 7;
+
+/// The volume of a player whose volume cannot be changed.
+const VOLUME_FIXED: u8 = 0xFF;
 
 // The longest message of each kind has to fit.
 const _: () = {
-    assert!(1 + 1 + 1 + TITLE_MAX + 1 + ARTIST_MAX <= PLAIN_MAX);
+    assert!(1 + 4 + 2 * 2 + 1 + TITLE_MAX + 1 + ARTIST_MAX <= PLAIN_MAX);
+    assert!(1 + 2 + 1 + 2 + 1 + REPLY_MAX <= PLAIN_MAX);
     assert!(1 + 1 + 1 + 2 + 1 + NAME_MAX + 1 + PREVIEW_MAX <= PLAIN_MAX);
     assert!(1 + 2 + 1 + 1 + 1 + TEXT_MAX <= PLAIN_MAX);
-    assert!(1 + 1 + REPLIES_MAX * (1 + REPLY_MAX) <= PLAIN_MAX);
+    assert!(1 + 1 + 1 + REPLIES_MAX * (1 + QUICK_REPLY_MAX) <= PLAIN_MAX);
 };
 
 /// What the watch shows, so that the phone sends that and nothing else.
@@ -34,7 +42,7 @@ const _: () = {
 pub enum Topic {
     /// Nothing the phone has to feed: the launcher, the settings.
     None,
-    Music,
+    Music(PlayerId),
     /// The list of chats.
     Messages,
     Map,
@@ -42,18 +50,34 @@ pub enum Topic {
     Chat(u16),
 }
 
-/// What the user asked for. There is no toggle: see "Delivery rules" in the specification.
+/// The players that the watch knows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PlayerId {
+    Spotify = 1,
+    Metrolist = 2,
+}
+
+/// There is no toggle: see "Delivery rules" in the specification.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Control {
+    Play = 1,
+    Pause = 2,
+    Next = 3,
+    Previous = 4,
+}
+
+/// What the user asked for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
-    Play,
-    Pause,
-    Next,
-    Previous,
+    Music(PlayerId, Control),
+    /// From 0 to 100.
+    Volume(PlayerId, u8),
     /// Carries the text that the user saw, not its place in the list.
     Reply {
         chat: u16,
         text: Text<REPLY_MAX>,
     },
+    EndTrip,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -74,11 +98,28 @@ pub enum Playback {
     Playing = 2,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PlayerState<'a> {
+    pub player: PlayerId,
     pub playback: Playback,
+    /// From 0 to 100, or `None` if it cannot be changed.
+    pub volume: Option<u8>,
+    /// How fast the position moves, in tenths; 0 stands still.
+    pub speed: u8,
+    /// Seconds.
+    pub position: u16,
+    /// Seconds, or 0 if it is unknown.
+    pub duration: u16,
     pub title: &'a str,
     pub artist: &'a str,
+}
+
+impl PlayerState<'_> {
+    /// A player that has nothing to play.
+    pub const fn none(player: PlayerId) -> Self {
+        let (volume, playback) = (None, Playback::None);
+        PlayerState { player, playback, volume, speed: 0, position: 0, duration: 0, title: "", artist: "" }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -167,16 +208,23 @@ pub struct ChatLine<'a> {
 /// What the user can answer with.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Replies<'a> {
+    /// Whether the chat takes a reply. If so there can still be none to choose from.
+    pub open: bool,
     texts: [&'a str; REPLIES_MAX],
     count: usize,
 }
 
 impl<'a> Replies<'a> {
-    /// Keeps the first [`REPLIES_MAX`].
+    /// For a chat that takes a reply. Keeps the first [`REPLIES_MAX`].
     pub fn new(texts: &[&'a str]) -> Self {
-        let mut new = Replies { texts: [""; REPLIES_MAX], count: texts.len().min(REPLIES_MAX) };
+        let mut new = Replies { open: true, texts: [""; REPLIES_MAX], count: texts.len().min(REPLIES_MAX) };
         new.texts[..new.count].copy_from_slice(&texts[..new.count]);
         new
+    }
+
+    /// For a chat that takes none.
+    pub fn closed() -> Self {
+        Replies::default()
     }
 
     pub fn as_slice(&self) -> &[&'a str] {
@@ -232,7 +280,7 @@ impl<'a> Message<'a> {
                 out.push(&[SYNC]);
                 match topic {
                     Topic::None => out.push(&[0]),
-                    Topic::Music => out.push(&[1]),
+                    Topic::Music(player) => out.push(&[TOPIC_MUSIC, player as u8]),
                     Topic::Messages => out.push(&[2]),
                     Topic::Map => out.push(&[3]),
                     Topic::Chat(chat) => {
@@ -245,10 +293,9 @@ impl<'a> Message<'a> {
                 out.push(&[COMMAND]);
                 out.push(&id.to_le_bytes());
                 match action {
-                    Action::Play => out.push(&[1]),
-                    Action::Pause => out.push(&[2]),
-                    Action::Next => out.push(&[3]),
-                    Action::Previous => out.push(&[4]),
+                    Action::Music(player, control) => out.push(&[control as u8, player as u8]),
+                    Action::Volume(player, level) => out.push(&[VOLUME, player as u8, level]),
+                    Action::EndTrip => out.push(&[END_TRIP]),
                     Action::Reply { chat, text } => {
                         out.push(&[REPLY]);
                         out.push(&chat.to_le_bytes());
@@ -264,7 +311,10 @@ impl<'a> Message<'a> {
             }
             Message::Pong => out.push(&[PONG]),
             Message::Player(state) => {
-                out.push(&[PLAYER, state.playback as u8]);
+                out.push(&[PLAYER, state.player as u8, state.playback as u8]);
+                out.push(&[state.volume.unwrap_or(VOLUME_FIXED), state.speed]);
+                out.push(&state.position.to_le_bytes());
+                out.push(&state.duration.to_le_bytes());
                 push_text(&mut out, state.title, TITLE_MAX);
                 push_text(&mut out, state.artist, ARTIST_MAX);
             }
@@ -287,9 +337,9 @@ impl<'a> Message<'a> {
                 push_text(&mut out, text, TEXT_MAX);
             }
             Message::Replies(replies) => {
-                out.push(&[REPLIES, replies.count as u8]);
+                out.push(&[REPLIES, replies.open.into(), replies.count as u8]);
                 for text in replies.as_slice() {
-                    push_text(&mut out, text, REPLY_MAX);
+                    push_text(&mut out, text, QUICK_REPLY_MAX);
                 }
             }
             Message::Directions(d) => {
@@ -316,7 +366,15 @@ impl<'a> Message<'a> {
             ACK => Message::Ack { id: bytes.id()?, result: ack_result(bytes.byte()?)? },
             PONG => Message::Pong,
             PLAYER => Message::Player(PlayerState {
+                player: bytes.player()?,
                 playback: playback(bytes.byte()?)?,
+                volume: match bytes.byte()? {
+                    VOLUME_FIXED => None,
+                    level => Some(volume(level)?),
+                },
+                speed: bytes.byte()?,
+                position: bytes.u16()?,
+                duration: bytes.u16()?,
                 title: bytes.text(TITLE_MAX)?,
                 artist: bytes.text(ARTIST_MAX)?,
             }),
@@ -338,10 +396,13 @@ impl<'a> Message<'a> {
                 }
             }
             REPLIES => {
-                let count = usize::from(bytes.byte()?);
-                let mut replies = Replies { count, ..Replies::default() };
+                let (open, count) = (bytes.byte()?, usize::from(bytes.byte()?));
+                if open > 1 || (open == 0 && count > 0) {
+                    return Err(DecodeError::BadValue);
+                }
+                let mut replies = Replies { open: open == 1, count, ..Replies::default() };
                 for text in replies.texts.get_mut(..count).ok_or(DecodeError::BadValue)? {
-                    *text = bytes.reply()?;
+                    *text = bytes.reply(QUICK_REPLY_MAX)?;
                 }
                 Message::Replies(replies)
             }
@@ -381,6 +442,10 @@ fn ack_result(byte: u8) -> Result<AckResult, DecodeError> {
         3 => AckResult::Failed,
         _ => return Err(DecodeError::BadValue),
     })
+}
+
+fn volume(byte: u8) -> Result<u8, DecodeError> {
+    if byte <= 100 { Ok(byte) } else { Err(DecodeError::BadValue) }
 }
 
 fn navigation(byte: u8) -> Result<Navigation, DecodeError> {
@@ -433,7 +498,7 @@ impl<'a> Reader<'a> {
     fn topic(&mut self) -> Result<Topic, DecodeError> {
         Ok(match self.byte()? {
             0 => Topic::None,
-            1 => Topic::Music,
+            TOPIC_MUSIC => Topic::Music(self.player()?),
             2 => Topic::Messages,
             3 => Topic::Map,
             TOPIC_CHAT => Topic::Chat(self.id()?),
@@ -442,14 +507,25 @@ impl<'a> Reader<'a> {
     }
 
     fn action(&mut self) -> Result<Action, DecodeError> {
-        Ok(match self.byte()? {
-            1 => Action::Play,
-            2 => Action::Pause,
-            3 => Action::Next,
-            4 => Action::Previous,
-            REPLY => Action::Reply { chat: self.id()?, text: Text::of(self.reply()?) },
+        let control = match self.byte()? {
+            1 => Control::Play,
+            2 => Control::Pause,
+            3 => Control::Next,
+            4 => Control::Previous,
+            REPLY => return Ok(Action::Reply { chat: self.id()?, text: Text::of(self.reply(REPLY_MAX)?) }),
+            VOLUME => return Ok(Action::Volume(self.player()?, volume(self.byte()?)?)),
+            END_TRIP => return Ok(Action::EndTrip),
             _ => return Err(DecodeError::BadValue),
-        })
+        };
+        Ok(Action::Music(self.player()?, control))
+    }
+
+    fn player(&mut self) -> Result<PlayerId, DecodeError> {
+        match self.byte()? {
+            1 => Ok(PlayerId::Spotify),
+            2 => Ok(PlayerId::Metrolist),
+            _ => Err(DecodeError::BadValue),
+        }
     }
 
     /// An index and the number of things it counts, which may be none.
@@ -459,8 +535,8 @@ impl<'a> Reader<'a> {
         if fits { Ok((index, count)) } else { Err(DecodeError::BadValue) }
     }
 
-    fn reply(&mut self) -> Result<&'a str, DecodeError> {
-        match self.text(REPLY_MAX)? {
+    fn reply(&mut self, max: usize) -> Result<&'a str, DecodeError> {
+        match self.text(max)? {
             "" => Err(DecodeError::BadLength),
             text => Ok(text),
         }
@@ -484,7 +560,7 @@ mod tests {
         // one byte short of the limit, then a two-byte character
         let title = "a".repeat(TITLE_MAX - 1) + "è";
         let artist = "b".repeat(100);
-        let state = PlayerState { playback: Playback::Playing, title: &title, artist: &artist };
+        let state = PlayerState { title: &title, artist: &artist, ..PlayerState::none(PlayerId::Spotify) };
         let plain = Message::Player(state).encode();
 
         let Ok(Message::Player(state)) = Message::decode(plain.as_bytes()) else { panic!("not a player") };
@@ -493,7 +569,7 @@ mod tests {
     }
 
     fn samples() -> Vec<Plain> {
-        let state = PlayerState { playback: Playback::Playing, title: "Perché", artist: "Mina" };
+        let state = PlayerState { title: "Perché", artist: "Mina", ..PlayerState::none(PlayerId::Metrolist) };
         let line = ChatLine { index: 0, count: 2, chat: 7, name: "Zoë", preview: "Sì" };
         [
             Message::Player(state),
@@ -503,6 +579,8 @@ mod tests {
             Message::Directions(Directions { street: "Via Nicolò", ..Directions::default() }),
             Message::Map { part: 0, parts: 1, lines: Lines(&[0x82, 0, 0, 5, 250]) },
             Message::Command { id: 1, action: Action::Reply { chat: 7, text: Text::of("Sì") } },
+            Message::Command { id: 1, action: Action::Music(PlayerId::Spotify, Control::Next) },
+            Message::Command { id: 1, action: Action::Volume(PlayerId::Metrolist, 40) },
         ]
         .map(|m| m.encode())
         .to_vec()

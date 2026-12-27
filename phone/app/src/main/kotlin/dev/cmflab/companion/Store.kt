@@ -8,6 +8,7 @@ import androidx.core.content.edit
 import dev.cmflab.core.HelloId
 import dev.cmflab.core.Pairing
 import dev.cmflab.core.PairingKey
+import dev.cmflab.core.PlayerId
 import dev.cmflab.core.Travel
 import java.security.GeneralSecurityException
 import java.security.KeyStore
@@ -48,6 +49,15 @@ class Store(private val context: Context) {
     var quickReplies: List<String>
         get() = preferences.getString("quick_replies", null)?.lines() ?: context.resources.getStringArray(R.array.quick_replies).toList()
         set(value) = preferences.edit { putString("quick_replies", value.joinToString("\n") { it.replace("\n", " ") }) }
+
+    /** The package of the app behind a player on the watch. */
+    fun player(id: PlayerId): String = preferences.getString("player_${id.name}", null) ?: when (id) {
+        PlayerId.SPOTIFY -> "com.spotify.music"
+        PlayerId.METROLIST -> "com.metrolist.music"
+    }
+
+    /** An empty [app] brings the usual one back. */
+    fun setPlayer(id: PlayerId, app: String) = preferences.edit { putString("player_${id.name}", app.trim().ifEmpty { null }) }
 
     var travel: Travel
         get() = Travel.entries.find { it.name == preferences.getString("travel", null) } ?: Travel.FOOT

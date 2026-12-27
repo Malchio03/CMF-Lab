@@ -79,8 +79,8 @@ class WatchService : Service(), Transport.Listener, NotificationAccess.Observer 
         navigation = NavigationFeature(MapServers(store) { handler.post(it) }, ::navigated)
         locations = Locations(this, handler, ::moved)
         val generation = store.generation
-        session = store.pairing?.let { WatchSession(it, features()) { id -> store.remember(generation, id) } }
-        media = MediaSessions(this, handler, ::changed)
+        session = store.pairing?.let { WatchSession(it, features(), SystemClock::elapsedRealtime) { id -> store.remember(generation, id) } }
+        media = MediaSessions(this, store, handler, ::changed)
         conversations = Conversations(this, ::changed)
         transport = createTransport(this, handler, store, this)
         showInForeground(ConnectionStatus.CONNECTING)

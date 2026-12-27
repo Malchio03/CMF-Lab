@@ -9,7 +9,7 @@ use crate::settings::{self, Item, Phone};
 use crate::store::{self, Pairing, Store};
 use crate::{launcher, link};
 use cmf_wp2_ui::Surface;
-use cmflab_protocol::{Frame, Message, Topic};
+use cmflab_protocol::{Frame, Message, PlayerId, Topic};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Screen {
@@ -321,7 +321,7 @@ impl App {
         self.confirm_forget = false;
         self.dirty = true;
         self.link.show(match screen {
-            Screen::Music => Topic::Music,
+            Screen::Music => Topic::Music(PlayerId::Spotify),
             Screen::Messages => Topic::Messages,
             Screen::Chat | Screen::Replies => Topic::Chat(self.chats.current()),
             Screen::Map => Topic::Map,
@@ -339,7 +339,8 @@ mod tests {
     use super::*;
     use crate::link::tests::Phone as Peer;
     use cmflab_protocol::{
-        Action, ChatLine, Directions, Navigation, PairingCode, PairingKey, Playback, PlayerState, Replies, Text,
+        Action, ChatLine, Control, Directions, Navigation, PairingCode, PairingKey, Playback, PlayerState, Replies,
+        Text,
     };
 
     const CODE: &str = "123456789012345678901235";
@@ -383,8 +384,16 @@ mod tests {
         let (welcome, mut phone) = Peer::welcome(&key(), &send(&mut app).unwrap());
         app.receive(welcome.as_bytes(), 0);
         tap(&mut app, launcher::centre_of(Screen::Music));
-        assert_eq!(Message::decode(phone.hear(send(&mut app)).as_bytes()), Ok(Message::Sync(Topic::Music)));
-        let state = PlayerState { playback: Playback::Playing, title: "Title", artist: "Artist" };
+        assert_eq!(
+            Message::decode(phone.hear(send(&mut app)).as_bytes()),
+            Ok(Message::Sync(Topic::Music(PlayerId::Spotify)))
+        );
+        let state = PlayerState {
+            playback: Playback::Playing,
+            title: "Title",
+            artist: "Artist",
+            ..PlayerState::none(PlayerId::Spotify)
+        };
         app.receive(phone.say(Message::Player(state)).as_bytes(), 0);
         assert!(app.take_tap());
         (app, phone)
@@ -420,7 +429,10 @@ mod tests {
         let (mut app, mut phone) = playing();
         tap(&mut app, music::centre_of(music::Button::PlayPause));
         let sent = phone.hear(send(&mut app));
-        assert_eq!(Message::decode(sent.as_bytes()), Ok(Message::Command { id: 1, action: Action::Pause }));
+        assert_eq!(
+            Message::decode(sent.as_bytes()),
+            Ok(Message::Command { id: 1, action: Action::Music(PlayerId::Spotify, Control::Pause) })
+        );
         assert!(app.take_tap());
         assert!(!app.take_tap());
     }
@@ -524,7 +536,7 @@ mod tests {
         app.input(Input::Shown, 1_000_000);
         assert!(app.take_dirty());
         let sync = phone.hear(app.next_frame(1_000_000));
-        assert_eq!(Message::decode(sync.as_bytes()), Ok(Message::Sync(Topic::Music)));
+        assert_eq!(Message::decode(sync.as_bytes()), Ok(Message::Sync(Topic::Music(PlayerId::Spotify))));
     }
 
     #[test]

@@ -5,7 +5,8 @@ use crate::link::{Link, Notice, Status};
 use crate::ui::{ACCENT, BACKGROUND, BUTTON, MUTED, Pill, TEXT, WARNING, clear, line};
 use cmf_wp2_ui::{C, ONE, Surface, draw as shape, font};
 use cmflab_protocol::{
-    AckResult, Action, CHATS_MAX, Message, NAME_MAX, PARTS_MAX, PREVIEW_MAX, REPLIES_MAX, REPLY_MAX, TEXT_MAX, Text,
+    AckResult, Action, CHATS_MAX, Message, NAME_MAX, PARTS_MAX, PREVIEW_MAX, QUICK_REPLY_MAX, REPLIES_MAX, TEXT_MAX,
+    Text,
 };
 
 /// What the phone told about the chats.
@@ -15,7 +16,7 @@ pub struct Chats {
     /// Whether the list has arrived: an empty list and no list yet look different.
     known: bool,
     open: Open,
-    replies: [Text<REPLY_MAX>; REPLIES_MAX],
+    replies: [Text<QUICK_REPLY_MAX>; REPLIES_MAX],
     reply_count: usize,
 }
 
@@ -97,14 +98,14 @@ impl Chats {
 
     /// The reply for the open chat, as the user reads it.
     pub fn reply(&self, index: usize) -> Option<Action> {
-        self.replies().get(index).map(|text| Action::Reply { chat: self.open.chat, text: *text })
+        self.replies().get(index).map(|text| Action::Reply { chat: self.open.chat, text: Text::of(text.as_str()) })
     }
 
     fn lines(&self) -> &[Line] {
         &self.lines[..self.count]
     }
 
-    fn replies(&self) -> &[Text<REPLY_MAX>] {
+    fn replies(&self) -> &[Text<QUICK_REPLY_MAX>] {
         &self.replies[..self.reply_count]
     }
 

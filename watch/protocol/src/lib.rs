@@ -22,8 +22,8 @@ pub use channel::{Channel, OpenError};
 pub use frame::{Bytes, Frame, Plain};
 pub use handshake::{Greeting, HelloId, NONCE_LEN, answer, read_hello};
 pub use message::{
-    AckResult, Action, ChatLine, DecodeError, Directions, Lines, Message, Navigation, Playback, PlayerState, Replies,
-    Topic, Turn,
+    AckResult, Action, ChatLine, Control, DecodeError, Directions, Lines, Message, Navigation, Playback, PlayerId,
+    PlayerState, Replies, Topic, Turn,
 };
 pub use pairing::{CODE_LEN, CodeError, PairingCode, PairingKey};
 pub use text::Text;
@@ -37,8 +37,8 @@ pub const HEADER_LEN: usize = 8;
 pub const TAG_LEN: usize = 16;
 /// What is left for a message once it is encrypted.
 pub const PLAIN_MAX: usize = MAX_LEN - HEADER_LEN - TAG_LEN;
-pub const TITLE_MAX: usize = 60;
-pub const ARTIST_MAX: usize = 40;
+pub const TITLE_MAX: usize = 56;
+pub const ARTIST_MAX: usize = 37;
 /// How many chats the phone lists.
 pub const CHATS_MAX: usize = 4;
 pub const NAME_MAX: usize = 32;
@@ -47,7 +47,10 @@ pub const PREVIEW_MAX: usize = 64;
 pub const TEXT_MAX: usize = 96;
 pub const PARTS_MAX: usize = 2;
 pub const REPLIES_MAX: usize = 4;
-pub const REPLY_MAX: usize = 24;
+/// A reply, typed or chosen.
+pub const REPLY_MAX: usize = 96;
+/// One of the replies to choose from.
+pub const QUICK_REPLY_MAX: usize = 24;
 pub const STREET_MAX: usize = 48;
 /// The map comes in at most so many parts, of at most [`LINES_MAX`] bytes.
 pub const MAP_PARTS_MAX: usize = 3;

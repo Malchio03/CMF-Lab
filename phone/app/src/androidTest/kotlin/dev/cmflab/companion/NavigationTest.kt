@@ -34,7 +34,6 @@ class NavigationTest : WatchTest() {
 
     @After
     fun clean() {
-        val store = Store(context)
         MapServer.entries.forEach { store.setServer(it, "") }
         server.close()
         locations.removeTestProvider(PROVIDER)
@@ -50,7 +49,6 @@ class NavigationTest : WatchTest() {
         locations.addTestProvider(PROVIDER, ProviderProperties.Builder().build())
         locations.setTestProviderEnabled(PROVIDER, true)
         thread { serve() }
-        val store = Store(context)
         MapServer.entries.forEach { store.setServer(it, "http://127.0.0.1:${server.localPort}") }
 
         // Android gives the position only to an app that is, or was, on the screen

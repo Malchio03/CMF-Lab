@@ -53,8 +53,8 @@ class MessagesFeatureTest {
         assertEquals(AckResult.DONE, feature.run(ReplyAction(number("Ugo"), "No")))
         assertEquals(listOf(emptyList(), listOf("No"), emptyList()), chats.map { it.sent.toList() })
         assertEquals(AckResult.UNSUPPORTED, feature.run(ReplyAction(number("News"), "No")))
-        assertEquals(Message.Replies(emptyList()), chat(number("News")).last())
-        assertEquals(Message.Replies(listOf("Sì", "No")), chat(number("Ugo")).last())
+        assertEquals(Message.Replies(false, emptyList()), chat(number("News")).last())
+        assertEquals(Message.Replies(true, listOf("Sì", "No")), chat(number("Ugo")).last())
     }
 
     @Test

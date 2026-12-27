@@ -17,13 +17,13 @@ import org.junit.Before
 abstract class WatchTest {
     protected val instrumentation = checkNotNull(InstrumentationRegistry.getInstrumentation())
     protected val context = checkNotNull(instrumentation.targetContext)
+    protected val store = Store(context)
     private val arguments = InstrumentationRegistry.getArguments()
 
     @Before
     fun prepare() {
         assumeNotNull(arguments.getString("simulator"))
         instrumentation.uiAutomation.grantRuntimePermission(context.packageName, BLUETOOTH_CONNECT)
-        val store = Store(context)
         store.pair(PairingKey.of(checkNotNull(PairingCode.parse(checkNotNull(arguments.getString("code"))))))
         store.watch = SimulatorTransport.PREFIX + arguments.getString("simulator")
         store.enabled = true

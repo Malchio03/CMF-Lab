@@ -41,7 +41,7 @@ class MessagesTest : WatchTest() {
         instrumentation.uiAutomation.grantRuntimePermission(context.packageName, POST_NOTIFICATIONS)
         context.registerReceiver(messenger, IntentFilter(ACTION), Context.RECEIVER_NOT_EXPORTED)
         notifications.createNotificationChannel(NotificationChannel("chats", "Test chats", NotificationManager.IMPORTANCE_LOW))
-        Store(context).apply {
+        store.apply {
             showMessages = true
             quickReplies = listOf("Yes", "No", "Più tardi", "Bye")
         }
