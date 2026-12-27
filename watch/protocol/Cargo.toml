@@ -1,0 +1,13 @@
+[package]
+name = "cmflab-protocol"
+description = "CMF Lab watch-phone protocol: message encoding and decoding"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dev-dependencies]
+serde_json = "1"
+
+[lints]
+workspace = true

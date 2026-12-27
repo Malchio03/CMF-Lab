@@ -1,0 +1,27 @@
+[workspace]
+resolver = "3"
+members = ["protocol"]
+
+[workspace.package]
+edition = "2024"
+version = "0.1.0"
+publish = false
+rust-version = "1.91"
+
+# The SDK has no releases on crates.io, so it is pinned to a commit. Both crates must use the same one.
+[workspace.dependencies]
+cmf-wp2-app = { git = "https://github.com/fmctools/cmf-watch-sdk", rev = "af3055a8e52ea5823c58e21cb2b433a148fde18f" }
+cmf-wp2-ui = { git = "https://github.com/fmctools/cmf-watch-sdk", rev = "af3055a8e52ea5823c58e21cb2b433a148fde18f" }
+
+[profile.dev]
+panic = "abort"
+
+[profile.release]
+panic = "abort"
+opt-level = "s"
+lto = true
+codegen-units = 1
+
+[workspace.lints.rust]
+# Set by scripts/sim when an app is built for the SDK simulator.
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(wp2_sim)"] }

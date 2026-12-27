@@ -1,0 +1,8 @@
+# Flags the SDK's loader needs: the app is linked at address 0 with its relocations kept, and the loader patches the
+# addresses at start. movw/movt pairs would hide addresses from it. Same values as the SDK's sdk/.cargo/config.toml.
+[target.thumbv7em-none-eabi]
+rustflags = [
+    "-C", "link-arg=-Tapp.ld",
+    "-C", "link-arg=--emit-relocs",
+    "-C", "target-feature=+no-movt",
+]
