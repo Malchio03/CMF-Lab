@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Runs a watch app in the SDK's simulator, on macOS or Linux.
+#
+#   scripts/sim music --tcp 7070          a window; mouse = finger, see --help for the keys
+#   scripts/sim music --headless --help   every option, for scripted runs
+#
+# The SDK has a script like this for its own examples (scripts/sim, MIT). This one builds an app that lives outside the
+# SDK, against the simulator of the same SDK commit that watch/Cargo.toml pins.
+set -euo pipefail
+
+app=${1:?usage: scripts/sim <app> [simulator options]}
+shift
+watch=$(cd "$(dirname "$0")/../watch" && pwd)
+cd "$watch"
+
+# Cargo's own checkout of the pinned SDK
+sdk=$(cargo metadata --locked --format-version 1 | tr ',' '\n' |
+    sed -n 's|.*"manifest_path":"\(.*\)/sdk/cmf-wp2-app/Cargo.toml".*|\1|p' | head -n 1)
+[ -d "$sdk/sim" ] || { echo "scripts/sim: SDK checkout not found" >&2; exit 1; }
+
+host=$(rustc -vV | sed -n 's/^host: //p')
+simulator=$watch/target/simulator
+# its compiler warnings are not ours to fix
+RUSTFLAGS="-A warnings" cargo build --quiet --release --locked --manifest-path "$sdk/sim/Cargo.toml" --target-dir "$simulator"
+
+# --cfg wp2_sim makes the SDK's entry! macro start the simulator instead of the watch's entry point
+RUSTFLAGS="--cfg wp2_sim -L native=$simulator/release -C link-arg=-Wl,-rpath,$simulator/release" \
+    cargo build --quiet --locked --target "$host" --target-dir "$watch/target/simulated" --package "$app" --bin "$app"
+
+# where the simulator keeps its logs and the app's stored data (ignored by git)
+export WP2_SIM_ROOT=$watch/..
+exec "$watch/target/simulated/$host/debug/$app" "$@"
