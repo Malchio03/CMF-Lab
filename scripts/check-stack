@@ -1,0 +1,116 @@
+#!/usr/bin/env python3
+"""Builds the app for the watch and checks how deep its stack can get.
+
+The stack has 8 KiB and no guard: an overflow silently changes other memory (docs/app-guide.md in the SDK). The compiler
+can write down how much each function needs, and the relocations that the loader wants say who calls whom. Calls through
+pointers cannot be followed. Those are the SDK's functions, which run in the loader on the same stack; the limit leaves
+room for them. A panic ends the app, so what follows one is left out.
+"""
+
+import bisect
+import collections
+import functools
+import os
+import pathlib
+import struct
+import subprocess
+import sys
+
+LIMIT = 5 * 1024
+WATCH = pathlib.Path(__file__).parent.parent / "watch"
+TARGET = "thumbv7em-none-eabi"
+# ELF for Arm, "Relocation codes": the two kinds of direct jumps to a function
+R_ARM_THM_CALL, R_ARM_THM_JUMP24 = 10, 30
+PANICS = "9panicking", "_fail"    # in mangled names
+SHT_SYMTAB, SHT_REL, STT_FUNC, STT_SECTION = 2, 9, 2, 3
+
+
+def build():
+    folder = WATCH / "target/stack"
+    environment = os.environ | {"RUSTC_BOOTSTRAP": "1", "CARGO_TARGET_DIR": str(folder)}    # the option is not stable yet
+    config = f'target.{TARGET}.rustflags=["-Zemit-stack-sizes"]'
+    subprocess.run(["cargo", "rustc", "--quiet", "--release", "--locked", "--package", "cmflab", "--bin", "cmflab",
+                    "--target", TARGET, "--config", config], cwd=WATCH, env=environment, check=True)
+    return (folder / TARGET / "release/cmflab").read_bytes()
+
+
+class Program:
+    """Functions by their address: name, frame, and the functions they call."""
+
+    def __init__(self, elf):
+        self.elf = elf
+        offset, = struct.unpack_from("<I", elf, 32)
+        size, count, names = struct.unpack_from("<HHH", elf, 46)
+        headers = [struct.unpack_from("<10I", elf, offset + i * size) for i in range(count)]
+        self.sections = [(self.text(headers[names][4] + h[0]), h) for h in headers]
+        table = next(h for _, h in self.sections if h[1] == SHT_SYMTAB)
+        strings = headers[table[6]][4]
+        symbols = [struct.unpack_from("<IIIBBH", elf, table[4] + 16 * i) for i in range(table[5] // 16)]
+        # the lowest bit of an address only says that the code is Thumb
+        self.names = {value & ~1: self.text(strings + name) for name, value, size, info, *_ in symbols if info & 15 == STT_FUNC and size}
+        self.ends = {value & ~1: (value & ~1) + size for _, value, size, info, *_ in symbols if info & 15 == STT_FUNC and size}
+        self.starts = sorted(self.names)
+        self.frames = dict(self.stack_sizes())
+        self.calls = collections.defaultdict(set)
+        for name, header in self.sections:
+            if header[1] == SHT_REL and name == ".rel.text":
+                for i in range(header[5] // 8):
+                    at, info = struct.unpack_from("<II", elf, header[4] + 8 * i)
+                    _, value, _, kind, *_ = symbols[info >> 8]
+                    caller, called = self.owner(at), value & ~1
+                    if info & 255 in (R_ARM_THM_CALL, R_ARM_THM_JUMP24) and kind & 15 != STT_SECTION and called in self.names and caller not in (None, called) and not self.panics(called):
+                        self.calls[caller].add(called)
+
+    def text(self, at):
+        return self.elf[at:self.elf.index(b"\0", at)].decode()
+
+    def panics(self, function):
+        return any(part in self.names[function] for part in PANICS)
+
+    def owner(self, address):
+        i = bisect.bisect_right(self.starts, address) - 1
+        return self.starts[i] if i >= 0 and address < self.ends[self.starts[i]] else None
+
+    def stack_sizes(self):
+        """Pairs of an address and a size in LEB128."""
+        for name, header in self.sections:
+            at, end = header[4], header[4] + header[5]
+            while name == ".stack_sizes" and at < end:
+                address, = struct.unpack_from("<I", self.elf, at)
+                at, size, shift = at + 4, 0, 0
+                while True:
+                    byte = self.elf[at]
+                    at, size, shift = at + 1, size | (byte & 127) << shift, shift + 7
+                    if byte < 128:
+                        break
+                yield address & ~1, size
+
+    def deepest(self, start):
+        """The bytes and the functions of the call chain that needs most."""
+        above = []
+
+        @functools.cache
+        def below(function):
+            if function in above:
+                sys.exit(f"check-stack: {self.names[function]} calls itself, so its depth is unknown")
+            above.append(function)
+            most = max((below(called) for called in self.calls[function]), default=(0, ()))
+            above.pop()
+            return self.frames.get(function, 0) + most[0], (function, *most[1])
+
+        return below(start)
+
+
+def main():
+    program = Program(build())
+    run = next(address for address, name in program.names.items() if name.endswith("6cmflab3run"))
+    if not program.frames.get(run) or not program.calls[run]:
+        sys.exit("check-stack: the build has no stack sizes or relocations")
+    depth, chain = program.deepest(run)
+    for function in chain:
+        print(f"{program.frames.get(function, 0):6} {program.names[function]}")
+    print(f"deepest stack: {depth} of {LIMIT} bytes")
+    sys.exit(depth > LIMIT)
+
+
+main()

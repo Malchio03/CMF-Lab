@@ -22,7 +22,8 @@ Read `README.md`, `docs/architecture.md` and `protocol/README.md` first. This fi
 | 4 | Music: MediaSession | Done, not tried with Spotify and MetroList |
 | 5 | WhatsApp: notifications and quick replies | Done, not tried with WhatsApp itself |
 | 6 | Navigation: OpenStreetMap, route, GPS, directions | Done, tried with an emulated GPS and the real servers |
-| 7 | End-to-end tests, GitHub Actions, documentation, license proposal | Next |
+| | New look from the owner's drawings, a keypad for replies, volume, "end the trip" | Done |
+| 7 | End-to-end tests, GitHub Actions, documentation, license proposal | In progress |
 
 ## Decisions that are easy to forget
 
@@ -35,7 +36,11 @@ Read `README.md`, `docs/architecture.md` and `protocol/README.md` first. This fi
   (checked on 2026-12-27). Nothing in this project relies on it.
 - Never use the position in `TOUCH_UP`: the SDK says it is unreliable on the watch, while the simulator hides that.
 - The app icon is not made yet. `scripts/check-size` already leaves room for it.
-- The stack on the watch is 8 KiB and nothing guards it.
+- The stack on the watch is 8 KiB and nothing guards it. The app's state is a static for that reason (with it on
+  the stack the deepest chain of calls took 7.2 KB, now 4.2). `scripts/check-stack` measures that chain and
+  fails above 5 KiB; what the loader's own functions need is not known.
+- The image is close to its limit. If something has to go: `opt-level = "z"` saves 3 KB, the letters outside Latin-1 in
+  the small font 6 KB.
 - `BleTransport` was compiled and linted, never executed: the emulator talks to the simulator through
   `SimulatorTransport` (debug builds only, watch address `sim:10.0.2.2:port`).
 - Compose BOM 2026.09.00 is the newest that compiles with platform 37.0; later ones want 37.1.
@@ -47,8 +52,19 @@ Read `README.md`, `docs/architecture.md` and `protocol/README.md` first. This fi
 - `scripts/e2e-android` decrypts what the phone says and checks its order, because the watch gives nothing back for a map.
 - In tests use 127.0.0.1: Android's default loopback address is IPv6.
 - A `User-Agent` for the map servers names the app and nobody personally. Logs never contain an address of a request.
-- Emoji are drawn as a box: the SDK's font has none, and the watch's own font is a vendor file.
-- `scripts/e2e-android` with `SHOTS=folder` keeps the watch's screenshots.
+- `watch/app/src/glyphs.rs` is generated: `python3 scripts/make_glyphs.py <folder with Inter>`. The symbols come from the
+  owner's sheet, `watch/design/symbols.webp`; those it does not have (slight and sharp turns, roundabout, gear, the user
+  on the map) are drawn in the script. Emoji, and letters that the fonts lack, are shown as a box and never as "?",
+  which would turn a statement into a question; hearts are the exception.
+- One volume command at a time: the next level counts from what the phone made of the last one, because phones have as
+  few as 7 steps. What was turned before the app was hidden or the screen opened is dropped.
+- The answer to PING is the present state if the watch shows an old one. It corrects what Android does not report.
+- Orange means "press here", yellow is a warning. All texts are in `words.rs`.
+- The symbols for WhatsApp and Spotify are trademarks: check their rules before giving the app to anybody.
+- The simulator refuses to hide the loader's clock (-95), so its screenshots show it above the header. The app draws its
+  own time only when the loader agreed.
+- `com.metrolist.music` as Metrolist's package name comes from APKMirror and IzzyOnDroid (checked on 2026-12-28).
+- `scripts/e2e` and `scripts/e2e-android` with `SHOTS=folder` keep the watch's screenshots.
 - Commits alternate the `Co-Authored-By` line between the owner (name and noreply address from the local Git
   configuration) and Claude. The owner asked for it.
 - The computer has 8 GB: run `./gradlew --stop` before using the emulator, and start it with `-read-only` so that the
@@ -59,7 +75,7 @@ Read `README.md`, `docs/architecture.md` and `protocol/README.md` first. This fi
 ```bash
 (cd watch && cargo test && cargo clippy --all-targets && cargo fmt --check)
 python3 scripts/make_vectors.py --check      # needs the `cryptography` package
-scripts/e2e && scripts/check-size
+scripts/e2e && scripts/check-size && scripts/check-stack
 (cd phone && ./gradlew :core:test :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest)
 scripts/e2e-android [NavigationTest ...]     # with an emulator running
 ```

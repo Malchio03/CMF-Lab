@@ -13,8 +13,9 @@ never met a real watch.
 |---|---|---|
 | `protocol/` | Specification of the encrypted watch-phone protocol, with test vectors every side must pass | Draft, version 2 |
 | `watch/protocol/` | The protocol in Rust | Tested |
-| `watch/app/` | The watch app: launcher, pairing, music, messages, map, settings | Tested in the simulator |
-| `scripts/` | Simulator launcher, protocol in Python, a stand-in for the phone | Working |
+| `watch/app/` | The watch app: launcher, pairing, music with volume, messages with a keypad, map, settings | Tested in the simulator |
+| `watch/design/` | The sheet of symbols that the watch app is drawn from | |
+| `scripts/` | Simulator launcher, protocol in Python, a stand-in for the phone, the generator of letters and symbols | Working |
 | `tests/` | End-to-end tests: the real watch app against the stand-in | Working |
 | `phone/core/` | The phone's side in Kotlin, without Android: encrypted session, the firmware's channel protocol, routes and map drawing | Tested |
 | `phone/app/` | Android companion: pairing, background service, music, WhatsApp messages, navigation, Bluetooth | Tested in the emulator, except Bluetooth |
@@ -31,9 +32,9 @@ scripts/sim cmflab --tcp 7070         # first terminal: opens the simulated watc
 python3 scripts/fake_phone.py 7070    # second terminal: a phone with a made-up playlist
 ```
 
-The first run downloads and builds the SDK's simulator. The fake phone prints a pairing code: click Music on the watch
-and type it with the mouse. Stop the fake phone with Ctrl+C and start it again to see how the app handles a lost
-connection. `scripts/sim cmflab --help` lists the keys and the options for scripted runs.
+The first run downloads and builds the SDK's simulator. The fake phone prints a pairing code: click any symbol on the
+watch and type it with the mouse. The mouse wheel is the crown. Stop the fake phone with Ctrl+C and start it again to
+see how the app handles a lost connection. `scripts/sim cmflab --help` lists the keys and the options for scripted runs.
 
 ## Develop
 
@@ -42,6 +43,7 @@ connection. `scripts/sim cmflab --help` lists the keys and the options for scrip
 python3 scripts/make_vectors.py --check    # the test vectors match the specification's third implementation
 scripts/e2e                                # end-to-end tests in the simulator
 scripts/check-size                         # builds for the watch and checks the 128 KiB limit
+scripts/check-stack                        # and how much of the 8 KiB of stack it can need
 ```
 
 The companion needs a JDK 17 or later and an Android SDK with platform 37 (`ANDROID_HOME`, or `sdk.dir` in
@@ -68,6 +70,13 @@ to recover a watch afterwards. Nothing in this repository writes to a watch.
 - Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL, fetched while you navigate and
   never stored here. The companion's default servers (Nominatim, FOSSGIS routing, Overpass) are run by the community for
   light use; see [docs/architecture.md](docs/architecture.md) before giving the app to others.
+
+- [Inter](https://rsms.me/inter/) by The Inter Project Authors, SIL Open Font License 1.1
+  ([LICENSES/Inter-OFL.txt](LICENSES/Inter-OFL.txt)): the letters on the watch are pictures of it, made by
+  `scripts/make_glyphs.py`.
+
+The symbols for WhatsApp, Spotify, Metrolist and Maps say which app a screen controls. WhatsApp and Spotify are
+trademarks of their owners, whose rules for logos have to be checked before this app is given to others.
 
 ## License
 

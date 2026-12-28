@@ -4,7 +4,8 @@
 flowchart LR
     subgraph watch [Watch, Rust]
         run[run: the SDK's Api] --> app[app: screens, taps, storage]
-        app --> screens[launcher, pairing, music, chats, map, settings: drawing]
+        app --> screens[launcher, pairing, music, chats, keyboard, map, settings: drawing]
+        screens --> paint[ui, paint, glyphs, words: shapes, letters, symbols, texts]
         app --> link[link: session, commands, timeouts]
         link --> codec[cmflab-protocol: encryption, messages]
     end
@@ -39,6 +40,32 @@ the SDK took it. Time is a parameter, so the tests cover hours in no time.
 The SDK documents that the position in `TOUCH_UP` is not reliable. A tap therefore counts for the button under
 `TOUCH_DOWN`, unless the finger moves off it or the gesture turns into the back swipe.
 
+### Letters and symbols are pictures
+
+The SDK's font has hard edges and few letters. The design asks for smooth ones, so `scripts/make_glyphs.py` draws Inter
+and the symbols of `watch/design/symbols.webp` with four strengths for each pixel, and `paint.rs` turns them into the
+rectangles that the SDK offers. Equal rows are stored once, which suits letters: an upright stroke is one tall rectangle.
+Together they take about 45 KB of the image, its largest part, so the large font has only the letters of Italian and
+English; a title with others is shown in the small one. A font engine on the watch would need the outlines, a
+rasteriser and memory for its results.
+
+### Nine keys instead of a keyboard
+
+A reply can be typed. Twenty-six keys on a round screen of 3 cm would each be 3 mm wide, a third of a fingertip, so the
+keypad works like those of old phones: a key has three letters and their accents, and another tap within 0.9 s takes the
+next one. It is slower than a prediction from single taps, which needs a dictionary that does not fit. The text stays on
+the watch until the messenger has it: a reply that got lost can be sent again without typing it again.
+
+### Music has a screen for each player
+
+The user opens Spotify or Metrolist, not "music", and a command says which one it is for. Otherwise the watch could
+show one player and stop the other. The watch counts the seconds of a track by itself; the phone reports a position only
+when it jumps. The crown gives many clicks in a row, so the volume is sent once it rests, and the next one only after the
+phone has answered: a phone may have no more than 7 steps, so the level it chose is where the next click starts.
+
+What Android does not report, such as the volume of headphones that were just plugged in, comes with the answer to the
+next PING. The same answer corrects a position that drifted because the speed is rounded.
+
 ### The specification comes before the code
 
 The watch side is Rust and the phone side is Kotlin, so they cannot share an implementation. They share
@@ -71,9 +98,9 @@ queue, because Android drops the second of two that overlap.
 ### Music comes from media sessions, not from each player's own interface
 
 Every Android player that shows controls on the lock screen publishes a `MediaSession`. Reading those covers Spotify,
-MetroList and all others with one piece of code, and needs no account, key or network. The price is the broad
+Metrolist and all others with one piece of code, and needs no account, key or network. The price is the broad
 "notification access" permission, which Android asks for before one app may see the sessions of another. The watch shows
-the player that can be heard, or else the one used last. A command that the session does not offer, such as skipping an
+the session of the player that the user opened. A command that the session does not offer, such as skipping an
 advertisement, is answered with "unsupported" instead of being tried.
 
 ### Messages come from notifications
@@ -119,6 +146,13 @@ The transport can lose a message, deliver it late, or leave the sender without a
 retry and risk running a command twice, or never retry and risk not running it. A lost "next" costs the user one more
 tap; a doubled one skips a track they wanted. CMF Lab never retries, and reads the player's real state after every
 reconnection. `protocol/README.md` has the full rules.
+
+### The state is not on the stack
+
+The loader gives an app 8 KiB of stack without a guard, so an overflow changes other memory and shows up later as
+something else. The state of the app takes about 3 KiB, and building it on the stack took copies of it as well: the deepest
+chain of calls needed 7.2 KB. It is therefore a static, built by the compiler, and the chain needs 4.2 KB; that costs 2 KB
+of the image. `scripts/check-stack` adds up the frames along that chain, which is the handshake.
 
 ### The phone does the heavy work
 
