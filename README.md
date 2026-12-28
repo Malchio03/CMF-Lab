@@ -93,8 +93,8 @@ cd phone
 
 `package` only writes the file `watch/target/cmflab.wp2app`. Installing it on a watch is not set up here on purpose.
 
-GitHub Actions runs all of this after every push, except `scripts/e2e-android`: an emulator would use up most of the free
-minutes of a private repository.
+GitHub Actions runs all of this after every push, except `scripts/e2e-android`: it needs an Android
+emulator and stays a manual step.
 
 ## Watch safety
 

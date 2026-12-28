@@ -1,5 +1,5 @@
-# Everything that needs neither a watch nor an Android device. scripts/e2e-android stays a manual step: an emulator would
-# take most of the free minutes of a private repository.
+# Everything that needs neither a watch nor an Android device. scripts/e2e-android needs an emulator and stays a manual
+# step.
 name: CI
 
 on:

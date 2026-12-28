@@ -9,7 +9,8 @@ Read `README.md`, `docs/architecture.md` and `protocol/README.md` first. This fi
   yes to that one step after the risks were told. The loader (2026-12-19) and CMF Lab followed the same day, and the phone is paired. Every further step that writes to the
   watch (loader, app, another firmware, back to stock) needs its own explicit yes. The owner runs these steps in the Mac's
   Terminal (`~/cmf-emulator/orologio.sh`): macOS keeps Bluetooth from the Claude app.
-- Ask before destructive operations, force pushes, releases or changes of visibility. The repository stays private.
+- Ask before destructive operations, force pushes, releases or changes of visibility. The repository is public since 2026-12-28, at
+  the owner's word: everything pushed can be read by anybody.
 - No code from CMFX, other community apps or `cmf-watch-utils` (AGPL-3.0). No keys, personal data or firmware.
 - Never say that something works without having checked it. Report passed, failed and not run separately.
 - Each stage ends with: tests, commit and push, an Italian PDF in `~/Desktop/CMF-Lab-guide` (outside the repository),
