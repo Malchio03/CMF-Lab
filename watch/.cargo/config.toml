@@ -8,3 +8,7 @@ rustflags = [
     # SHA-256 only runs when a session starts: 6 KiB less for its unrolled loop.
     "--cfg", 'sha2_backend_soft="compact"',
 ]
+
+# The SDK's app_icon! reads the icon from here; scripts/make_icon.py draws it.
+[env]
+WP2_ICON = { value = "app/icon.wp2icon", relative = true }

@@ -5,7 +5,8 @@ Read `README.md`, `docs/architecture.md` and `protocol/README.md` first. This fi
 ## Rules from the owner
 
 - Talk to the owner in Italian. Code, comments, commits and documentation in the repository are in English.
-- Nothing is ever installed on a watch: no flash, no OTA. Simulator and emulator only.
+- The owner decided on 2026-12-28 to put the app on the watch. Nothing was installed yet. Every step that writes to the watch
+  (firmware, loader, app) needs the owner's explicit yes for that step, after the risks were told.
 - Ask before destructive operations, force pushes, releases or changes of visibility. The repository stays private.
 - No code from CMFX, other community apps or `cmf-watch-utils` (AGPL-3.0). No keys, personal data or firmware.
 - Never say that something works without having checked it. Report passed, failed and not run separately.
@@ -35,7 +36,10 @@ Read `README.md`, `docs/architecture.md` and `protocol/README.md` first. This fi
    recent chats (`10-chat-recenti.pdf`), navigation, endurance.
 2. The watch itself, if and when the owner decides: BLE, the flicker of the map, what the loader's functions need of the
    stack. None of it can be answered by the simulator.
-3. The watch app has no icon for the menu yet. Packaging needs one, and is not set up on purpose.
+3. To install: the watch needs the patched firmware of the SDK (stock 1.0.0.73, `docs/ota.md` there), then the loader, then
+   `watch/target/cmflab.wp2app` (`scripts/package`). Neither the package nor the loader was run in the emulator of the
+   firmware: that needs `cmf-watch-utils` and the stock firmware, outside this repository. No way back after a failed update
+   is documented.
 4. Before anybody else gets the apps: the rules for the logos, and the notices of the libraries that are built in.
 
 ## Decisions that are easy to forget
@@ -49,7 +53,7 @@ Read `README.md`, `docs/architecture.md` and `protocol/README.md` first. This fi
 - `cmf-watch-workbench` could not be examined: GitHub answers 404 for it, also with the owner's account
   (checked on 2026-12-27). Nothing in this project relies on it.
 - Never use the position in `TOUCH_UP`: the SDK says it is unreliable on the watch, while the simulator hides that.
-- The app icon is not made yet. `scripts/check-size` already leaves room for it.
+- The icon comes from `scripts/make_icon.py`; `watch/.cargo/config.toml` tells the SDK's macro where it is.
 - The stack on the watch is 8 KiB and nothing guards it. The app's state is a static for that reason (with it on
   the stack the deepest chain of calls took 7.2 KB, now 4.2). `scripts/check-stack` measures that chain and
   fails above 5 KiB; what the loader's own functions need is not known.
@@ -118,7 +122,7 @@ GitHub runs all but the last one after every push to `main` (`.github/workflows/
 ```bash
 (cd watch && cargo test && cargo clippy --all-targets && cargo fmt --check)
 python3 scripts/make_vectors.py --check      # needs the `cryptography` package
-scripts/e2e && scripts/check-size && scripts/check-stack
+scripts/e2e && scripts/package && scripts/check-stack
 (cd phone && ./gradlew :core:test :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest)
 scripts/e2e-android [NavigationTest ...]     # with an emulator running
 ```

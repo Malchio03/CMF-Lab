@@ -42,7 +42,7 @@ jobs:
         working-directory: watch
       - name: The vectors agree with the specification's third implementation
         run: python3 scripts/make_vectors.py --check
-      - run: scripts/check-size
+      - run: scripts/package
       - run: scripts/check-stack
       - name: End-to-end tests in the simulator
         run: scripts/e2e

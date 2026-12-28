@@ -27,7 +27,7 @@ flowchart LR
 
 The SDK gives each app its own storage and runs one app at a time. Separate apps for music, messages and maps would each
 need their own pairing, 24 digits typed for each. One app shares the key and the connection. The cost is that everything
-has to fit in one 128 KiB image; `scripts/check-size` watches that.
+has to fit in one 128 KiB image; `scripts/package` watches that.
 
 ### Logic, drawing and hardware are separate
 

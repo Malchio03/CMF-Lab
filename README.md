@@ -14,7 +14,7 @@ never met a real watch.
 | `protocol/` | Specification of the encrypted watch-phone protocol, with test vectors every side must pass | Draft, version 2 |
 | `watch/protocol/` | The protocol in Rust | Tested |
 | `watch/app/` | The watch app: launcher, pairing, music with volume, messages with a keypad, map, settings | Tested in the simulator |
-| `watch/design/` | The sheet of symbols that the watch app is drawn from | |
+| `watch/design/` | The sheet of symbols that the watch app is drawn from, and its icon | |
 | `scripts/` | Simulator launcher, protocol in Python, a stand-in for the phone, the generator of letters and symbols | Working |
 | `tests/` | End-to-end tests: the real watch app against the stand-in | Working |
 | `phone/core/` | The phone's side in Kotlin, without Android: encrypted session, the firmware's channel protocol, routes and map drawing | Tested |
@@ -51,7 +51,7 @@ scripts/sim cmflab --tcp 7070
 (cd watch && cargo test && cargo clippy --all-targets && cargo fmt --check)
 python3 scripts/make_vectors.py --check    # the test vectors match the specification's third implementation
 scripts/e2e                                # end-to-end tests in the simulator
-scripts/check-size                         # builds for the watch and checks the 128 KiB limit
+scripts/package                            # builds the package for a watch and checks the 128 KiB limit
 scripts/check-stack                        # and how much of the 8 KiB of stack it can need
 ```
 
@@ -65,7 +65,7 @@ cd phone
 ../scripts/e2e-android    # with a running emulator: the real service and the real watch app, together
 ```
 
-`check-size` only builds the program. Packaging it and installing it on a watch are not set up here on purpose.
+`package` only writes the file `watch/target/cmflab.wp2app`. Installing it on a watch is not set up here on purpose.
 
 GitHub Actions runs all of this after every push, except `scripts/e2e-android`: an emulator would use up most of the free
 minutes of a private repository.
