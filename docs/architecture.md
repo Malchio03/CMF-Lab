@@ -107,9 +107,16 @@ advertisement, is answered with "unsupported" instead of being tried.
 
 WhatsApp has no interface for other apps on the phone, and its web protocol is private. What Android supports is the
 notification: `MessagingStyle` holds the last messages of a chat, and the reply button accepts a text through
-`RemoteInput`, as a car or a watch would send it. The consequences are visible to the user: only chats with a
-notification appear, a chat disappears when it is read on the phone, and "handed to the messenger" is all that CMF Lab
-knows about a reply.
+`RemoteInput`, as a car or a watch would send it. The consequences are visible to the user: only chats that
+had a notification while the companion ran appear, and "handed to the messenger" is all that CMF Lab knows about a reply.
+
+The companion remembers those chats after they were read (`RecentChats`): 16 of them, 50 messages each, for a day, and
+only in memory. A new notification is right about everything since its first message, so it replaces that part and is
+added to what is older. The watch asks for one page at a time, because its incoming queue holds four messages.
+
+The reply button of a read chat may still work, which is up to the messenger. Android can also give the same button to
+another chat (`FLAG_UPDATE_CURRENT`); the old one would then answer there. The two are equal when that happens, and the
+older chat loses its button.
 
 A reply to the wrong person is the worst thing this app can do. A chat therefore has a number that never moves to
 another one, a tap remembers the chat and not the row, and the reply carries the words that were on the screen. Showing

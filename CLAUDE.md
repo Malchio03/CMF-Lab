@@ -29,6 +29,8 @@ Read `README.md`, `docs/architecture.md` and `protocol/README.md` first. This fi
 
 1. Try the companion on a real phone: Spotify, Metrolist, WhatsApp, GPS, the start after a reboot. No watch is needed.
    The owner does it with the list in `~/Desktop/CMF-Lab-guide/9-prova-sul-telefono.pdf`; wait for the results.
+   Reported as fine on 2026-12-28 (Nothing A069P, Android 17): pairing, music, WhatsApp before the recent chats. Open:
+   recent chats (`10-chat-recenti.pdf`), navigation, endurance.
 2. The watch itself, if and when the owner decides: BLE, the flicker of the map, what the loader's functions need of the
    stack. None of it can be answered by the simulator.
 3. The watch app has no icon for the menu yet. Packaging needs one, and is not set up on purpose.
@@ -57,6 +59,12 @@ Read `README.md`, `docs/architecture.md` and `protocol/README.md` first. This fi
 - Compose BOM 2026.09.00 is the newest that compiles with platform 37.0; later ones want 37.1.
 - The newest HELLO is stored per pairing `generation`, so a service that is stopping cannot spoil a new pairing.
 - The state of a screen never takes more than 4 messages: the SDK's incoming queue holds 4.
+- Chats stay after they were read (`RecentChats`, asked for by the owner on 2026-12-28): in memory only, for a day. The
+  whole WhatsApp history is out of reach with supported interfaces. Whether WhatsApp accepts a reply to a read chat has
+  to be tried on the phone; it could also swallow one without an error, and the watch would say "handed over".
+- SYNC for chats has a page. This changed messages without a new protocol version, because nobody else has the apps: the
+  companion and the watch app must come from the same commit.
+- `TextPages` (phone) assumes 9 lines of 19 characters on the watch; a test in `chats.rs` checks it with the real font.
 - Debug builds also treat their own notifications as a messenger's, for `MessagesTest`.
 - The map redraws the whole screen once a second into the SDK's single buffer. Whether that flickers can only be seen on
   a watch; the SDK's "direct display" has a second buffer.
