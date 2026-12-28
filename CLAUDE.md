@@ -26,14 +26,15 @@ Read `README.md`, `docs/architecture.md` and `protocol/README.md` first. This fi
 | 6 | Navigation: OpenStreetMap, route, GPS, directions | Done, tried with an emulated GPS and the real servers |
 | | Emoji to send, spoken directions | Done, not tried on the phone |
 | | Google Maps' own trips on the watch, with the streets | Done, the owner says it works on the phone |
-| | Turns of Google Maps as notifications, for the stock watch | Done, not tried with Nothing X and the watch |
+| | Turns of Google Maps as notifications, for the stock watch | Done, the example reaches the owner's watch; not tried on a trip |
 | | New look from the owner's drawings, a keypad for replies, volume, "end the trip" | Done |
 | 7 | End-to-end tests, GitHub Actions, documentation, license proposal | Done |
 
 ## Next steps
 
-0. The owner tries the turns as notifications on the stock watch (`15-svolte-come-notifiche.pdf`): whether Nothing X passes
-   them on, how late, and whether the second one of a turn shows up. Wait for the results.
+0. The owner tries the turns as notifications on the stock watch (`15-svolte-come-notifiche.pdf`). On 2026-12-28 Nothing X
+   passed the example on and the watch shook. Open: a real trip in Google Maps, how late the notifications come, and
+   whether the second one of a turn shows up. Wait for the results.
 1. Try the companion on a real phone: Spotify, Metrolist, WhatsApp, GPS, the start after a reboot. No watch is needed.
    The owner does it with the list in `~/Desktop/CMF-Lab-guide/9-prova-sul-telefono.pdf`; wait for the results.
    Reported as fine on 2026-12-28 (Nothing A069P, Android 17): pairing, music, WhatsApp before the recent chats. Open:
