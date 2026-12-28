@@ -28,7 +28,7 @@ TITLE_MAX, ARTIST_MAX = 56, 37
 NAME_MAX, PREVIEW_MAX, TEXT_MAX, STREET_MAX = 32, 64, 96, 48
 REPLY_MAX, QUICK_REPLY_MAX = 96, 24
 NAVIGATION = {"idle": 0, "searching": 1, "underway": 2, "off_route": 3, "arrived": 4, "failed": 5}
-TURNS = ["straight", "slight_left", "left", "sharp_left", "slight_right", "right", "sharp_right", "u_turn", "roundabout", "arrive"]
+TURNS = ["straight", "slight_left", "left", "sharp_left", "slight_right", "right", "sharp_right", "u_turn", "roundabout", "arrive", "unknown"]
 
 
 def with_check_digits(digits):

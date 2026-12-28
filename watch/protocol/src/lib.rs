@@ -22,8 +22,8 @@ pub use channel::{Channel, OpenError};
 pub use frame::{Bytes, Frame, Plain};
 pub use handshake::{Greeting, HelloId, NONCE_LEN, answer, read_hello};
 pub use message::{
-    AckResult, Action, ChatLine, Control, DecodeError, Directions, Lines, Message, Navigation, Playback, PlayerId,
-    PlayerState, Replies, Topic, Turn,
+    AckResult, Action, ChatLine, Control, DecodeError, Directions, Lines, MINUTES_UNKNOWN, Message, Navigation,
+    Playback, PlayerId, PlayerState, Replies, Topic, Turn,
 };
 pub use pairing::{CODE_LEN, CodeError, PairingCode, PairingKey};
 pub use text::Text;

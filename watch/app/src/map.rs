@@ -8,7 +8,7 @@ use crate::ui::{ACCENT, Area, BACKGROUND, Label, Look, MUTED, TEXT, WARNING, cle
 use crate::words;
 use cmf_wp2_ui::{C, Rgb, SIZE, Surface, draw as shape};
 use cmflab_protocol::{
-    Action, Directions, LINES_MAX, Lines, MAP_PARTS_MAX, Message, Navigation, STREET_MAX, Text, Turn,
+    Action, Directions, LINES_MAX, Lines, MAP_PARTS_MAX, MINUTES_UNKNOWN, Message, Navigation, STREET_MAX, Text, Turn,
 };
 
 /// What the phone told about the trip.
@@ -179,12 +179,20 @@ fn words(s: &mut impl Surface, lines: [&str; 2], colour: Rgb) {
 fn draw_next(s: &mut impl Surface, map: &Map) {
     const SIGN_W: i32 = 72;
     const GAP: i32 = 20;
-    let distance = metres(map.distance.into());
-    let left = C - (SIGN_W + GAP + LARGE.width(distance.as_str())) / 2;
-    draw_turn(s, left + SIGN_W / 2, SIGN_Y, map.turn);
-    LARGE.draw(s, left + SIGN_W + GAP, SIGN_Y, distance.as_str(), Ink(TEXT, BACKGROUND));
-    line(s, STREET_Y, map.street.as_str(), 360, TEXT);
-    line(s, TURN_Y, words::TURNS[map.turn as usize], 380, MUTED);
+    let distance = if map.distance == 0 { Label::new() } else { metres(map.distance.into()) };
+    // each is in the middle if the other is missing
+    let sign_w = match (map.turn, map.distance) {
+        (Turn::Unknown, _) => 0,
+        (_, 0) => SIGN_W,
+        _ => SIGN_W + GAP,
+    };
+    // without a map its place is free
+    let down = if map.shown.len == 0 { 50 } else { 0 };
+    let left = C - (sign_w + LARGE.width(distance.as_str())) / 2;
+    draw_turn(s, left + SIGN_W / 2, SIGN_Y + down, map.turn);
+    LARGE.draw(s, left + sign_w, SIGN_Y + down, distance.as_str(), Ink(TEXT, BACKGROUND));
+    line(s, STREET_Y + down, map.street.as_str(), 360, TEXT);
+    line(s, TURN_Y + down, words::TURNS[map.turn as usize], 380, MUTED);
 }
 
 /// When the user arrives, or what became of the wish to end the trip.
@@ -194,7 +202,9 @@ fn draw_rest(s: &mut impl Surface, link: &Link, map: &Map, clock: Option<Clock>)
         Some(Notice::Unknown) => words::NO_ANSWER,
         Some(Notice::Refused(_)) => words::FAILED,
         None | Some(Notice::Requested | Notice::Done) => {
-            line(s, ARRIVAL_Y, arrival(map.minutes, clock).as_str(), 340, MUTED);
+            if map.minutes != MINUTES_UNKNOWN {
+                line(s, ARRIVAL_Y, arrival(map.minutes, clock).as_str(), 340, MUTED);
+            }
             return;
         }
     };
@@ -219,6 +229,9 @@ fn arrival(minutes: u16, clock: Option<Clock>) -> Label {
 }
 
 fn draw_lines(s: &mut impl Surface, lines: Lines) {
+    if lines.as_bytes().is_empty() {
+        return; // another app knows the way, or the map is still to come
+    }
     // the phone puts the route first, so that it always fits; here it has to lie on top
     let mut end = None;
     for route in [false, true] {
@@ -274,6 +287,7 @@ fn draw_turn(s: &mut impl Surface, x: i32, y: i32, turn: Turn) {
         // where one drives on the right, one goes round against the clock
         Turn::Roundabout => ROUNDABOUT.mirrored(s, x, y, ink),
         Turn::Arrive => DESTINATION.centred(s, x, y, ink),
+        Turn::Unknown => {}
     }
 }
 
@@ -383,22 +397,43 @@ mod tests {
     }
 
     #[test]
-    fn every_turn_has_words_and_a_sign() {
+    fn every_known_turn_has_words_and_a_sign() {
         use Turn::*;
-        let turns = [Straight, SlightLeft, Left, SharpLeft, SlightRight, Right, SharpRight, UTurn, Roundabout, Arrive];
+        let turns =
+            [Straight, SlightLeft, Left, SharpLeft, SlightRight, Right, SharpRight, UTurn, Roundabout, Arrive, Unknown];
         assert_eq!(turns.map(|turn| turn as usize), core::array::from_fn(|i| i), "the order of words::TURNS");
         for turn in turns {
             let left = words::TURNS[turn as usize].contains("sinistra");
             assert_eq!(left, matches!(turn, SlightLeft | Left | SharpLeft));
-            assert_on_the_panel(|s| draw_turn(s, C, C, turn));
+            if turn != Unknown {
+                assert_on_the_panel(|s| draw_turn(s, C, C, turn));
+            }
         }
+    }
+
+    #[test]
+    fn what_the_phone_does_not_know_is_left_out() {
+        let known = Directions { state: Navigation::Underway, turn: Turn::Left, distance: 90, ..Directions::default() };
+        let rows = |directions| {
+            let mut map = Map::new();
+            map.take(&Message::Directions(directions));
+            let mut pixels = vec![0u16; (SIZE * SIZE) as usize];
+            draw(&mut Fb::new(&mut pixels), &ready(), &map, CLOCK, false, false);
+            let empty = |y: i32| pixels[(y * SIZE) as usize..][..SIZE as usize].iter().all(|p| *p == pixels[0]);
+            [SIGN_Y + 50, ARRIVAL_Y, USER_Y].map(|y| !empty(y))
+        };
+        assert_eq!(rows(known), [true, true, false], "no map: the user is not drawn in the void");
+        assert_eq!(rows(Directions { distance: 0, ..known }), [true, true, false]);
+        assert_eq!(rows(Directions { turn: Turn::Unknown, ..known }), [true, true, false]);
+        let nothing = Directions { turn: Turn::Unknown, distance: 0, minutes: MINUTES_UNKNOWN, ..known };
+        assert_eq!(rows(nothing), [false; 3]);
     }
 
     #[test]
     fn the_arrival_is_told_to_its_end() {
         assert_eq!(arrival(8, CLOCK).as_str(), "Arrivo 00:06 • 8 min");
         assert_eq!(arrival(59 * 60 + 59, CLOCK).as_str(), "Arrivo 11:57 • 59 h 59 min");
-        assert_eq!(arrival(u16::MAX, CLOCK).as_str(), "Arrivo 12:13 • 1092 h 15 min");
+        assert_eq!(arrival(u16::MAX - 1, CLOCK).as_str(), "Arrivo 12:12 • 1092 h 14 min");
         assert_eq!(arrival(61, None).as_str(), "1 h 1 min");
     }
 
@@ -421,6 +456,7 @@ mod tests {
             draw(&mut Fb::new(&mut pixels), &ready(), map, CLOCK, false, false);
             pixels
         };
+        map.take(&part(0, 1, &[2, 0, 0, 0, 0])); // the words have another place if there is no map
         let without = picture(&map);
         map.take(&part(0, 1, &[0x82, 0, 0, 0, 0x80, 3, 0x80, 0x80, 127, 127, 0x80, 127]));
         let with = picture(&map);

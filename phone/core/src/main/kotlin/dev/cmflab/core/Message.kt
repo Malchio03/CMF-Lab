@@ -32,7 +32,9 @@ data object EndTripAction : Action
 enum class Progress(internal val code: Int) { IDLE(0), SEARCHING(1), UNDERWAY(2), OFF_ROUTE(3), ARRIVED(4), FAILED(5) }
 
 enum class Turn(internal val code: Int) {
-    STRAIGHT(0), SLIGHT_LEFT(1), LEFT(2), SHARP_LEFT(3), SLIGHT_RIGHT(4), RIGHT(5), SHARP_RIGHT(6), U_TURN(7), ROUNDABOUT(8), ARRIVE(9)
+    STRAIGHT(0), SLIGHT_LEFT(1), LEFT(2), SHARP_LEFT(3), SLIGHT_RIGHT(4), RIGHT(5), SHARP_RIGHT(6), U_TURN(7), ROUNDABOUT(8), ARRIVE(9),
+    /** The phone does not know it; the street then has all there is to say. */
+    UNKNOWN(10),
 }
 
 /** A line on the watch, in units of two pixels from the user: x to the right, y downwards. */
@@ -66,6 +68,7 @@ sealed interface Message {
     data class ChatText(val chat: Int, val page: Int, val pages: Int, val part: Int, val parts: Int, val text: String) : Message
     /** The answers to choose from; [open] is false for a chat that takes none at all. */
     data class Replies(val open: Boolean, val texts: List<String>) : Message
+    /** A [distance] of 0 is "here", or unknown; [minutes] can be [MINUTES_UNKNOWN]. */
     data class Directions(
         val state: Progress, val turn: Turn = Turn.STRAIGHT, val distance: Int = 0, val remaining: Long = 0, val minutes: Int = 0,
         val street: String = "",
@@ -129,6 +132,7 @@ sealed interface Message {
         const val QUICK_REPLY_MAX = 24
         const val STREET_MAX = 48
         const val MAP_PARTS_MAX = 3
+        const val MINUTES_UNKNOWN = 0xFFFF
         const val LINES_MAX = Wire.MAX_PLAIN - 3
         const val LINE_POINTS_MAX = 127
 

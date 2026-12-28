@@ -23,6 +23,7 @@ Read `README.md`, `docs/architecture.md` and `protocol/README.md` first. This fi
 | 5 | WhatsApp: notifications and quick replies | Done, not tried with WhatsApp itself |
 | 6 | Navigation: OpenStreetMap, route, GPS, directions | Done, tried with an emulated GPS and the real servers |
 | | Emoji to send, spoken directions | Done, not tried on the phone |
+| | Google Maps' own trips on the watch | Done, not tried on the phone |
 | | New look from the owner's drawings, a keypad for replies, volume, "end the trip" | Done |
 | 7 | End-to-end tests, GitHub Actions, documentation, license proposal | Done |
 
@@ -52,7 +53,7 @@ Read `README.md`, `docs/architecture.md` and `protocol/README.md` first. This fi
 - The stack on the watch is 8 KiB and nothing guards it. The app's state is a static for that reason (with it on
   the stack the deepest chain of calls took 7.2 KB, now 4.2). `scripts/check-stack` measures that chain and
   fails above 5 KiB; what the loader's own functions need is not known.
-- The image is at its limit: 440 bytes are left (2026-12-28). `opt-level = "z"` and the shared rows of the letters are
+- The image is at its limit: 376 bytes are left (2026-12-28). `opt-level = "z"` and the shared rows of the letters are
   already used. If something has to go: the emoji take 6 KB, the letters outside Latin-1 in the small font about 5 KB.
 - `BleTransport` was compiled and linted, never executed: the emulator talks to the simulator through
   `SimulatorTransport` (debug builds only, watch address `sim:10.0.2.2:port`). On a phone the same class works through
@@ -77,6 +78,10 @@ Read `README.md`, `docs/architecture.md` and `protocol/README.md` first. This fi
 - Directions are spoken by the phone (`VoiceGuide`, `Voice`), on by default. The owner asked for it on 2026-12-28, "as on
   the Apple Watch". The watch's speaker was left out: no room for the code. In a car the last call comes 60 m before the turn,
   which is short on a motorway.
+- A trip started in Google Maps is shown through its notification (`GoogleMaps` in `GuidanceFeature.kt`, `OtherNavigation`). The
+  owner asked for it on 2026-12-28, so as not to depend on the companion for maps. Tried in the emulator with the real app,
+  26.50.01 (the owner's version, English), on a made-up walk; "End" on the watch ended it there. The Italian phrases are a
+  guess. Unknown words get no arrow. Tests for the phone: `12-google-maps.pdf`.
 - `scripts/e2e-android` decrypts what the phone says and checks its order, because the watch gives nothing back for a
   map.
 - In tests use 127.0.0.1: Android's default loopback address is IPv6.

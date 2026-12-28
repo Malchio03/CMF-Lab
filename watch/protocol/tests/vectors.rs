@@ -122,6 +122,7 @@ fn expected(vector: &Value) -> Message<'_> {
                 "straight" => Turn::Straight,
                 "slight_right" => Turn::SlightRight,
                 "arrive" => Turn::Arrive,
+                "unknown" => Turn::Unknown,
                 other => panic!("unknown turn {other}"),
             },
             distance: number(vector, "distance") as u16,

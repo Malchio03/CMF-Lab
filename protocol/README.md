@@ -117,8 +117,9 @@ ChaCha20-Poly1305 (RFC 8439) with the key of the direction. Nonce: 4 zero bytes,
 | `playback` | 0 nothing to play, 1 paused, 2 playing |
 | `chat` | 1 to 65535, chosen by the phone |
 | `state` | 0 no destination, 1 finding the way, 2 under way, 3 off the route, 4 arrived, 5 no way found |
-| `turn` | 0 straight on, 1 slightly left, 2 left, 3 sharp left, 4 slightly right, 5 right, 6 sharp right, 7 turn round, 8 roundabout, 9 arrive |
-| `distance`, `remaining` | metres to the next turn and to the destination; a `distance` of 65535 also means more |
+| `turn` | 0 straight on, 1 slightly left, 2 left, 3 sharp left, 4 slightly right, 5 right, 6 sharp right, 7 turn round, 8 roundabout, 9 arrive, 10 unknown: then `street` has the whole instruction |
+| `minutes` | to the destination; 65535 if unknown |
+| `distance`, `remaining` | metres to the next turn and to the destination; a `distance` of 65535 also means more, and 0 means here or unknown |
 | `index`, `page`, `part` | from 0, always less than `count`, `pages` or `parts`; 0 if that is 0. The `page` of a SYNC can be any |
 | `count` | of all chats, at most 40; for REPLIES at most 4 |
 | `pages` | of the text of a chat, at most 16, where 0 means that the chat is gone |

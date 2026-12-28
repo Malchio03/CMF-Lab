@@ -58,8 +58,8 @@ class VoiceGuide(travel: Travel) {
         if (reached <= stage) return null
         val repeats = reached == Stage.SOON && stage == Stage.FIRST && saidAt < soon * REPEAT
         stage = reached
-        // straight on needs no words, and the arrival has its own
-        if (repeats || step.turn == Turn.STRAIGHT || (step.turn == Turn.ARRIVE && reached == Stage.NOW)) return null
+        // straight on needs no words, the arrival has its own, and there are none for a turn that is not known
+        if (repeats || step.turn == Turn.STRAIGHT || step.turn == Turn.UNKNOWN || (step.turn == Turn.ARRIVE && reached == Stage.NOW)) return null
         saidAt = metres
         return Announcement.Next(step.turn, if (reached == Stage.NOW) null else rounded(metres), step.street, step.exit)
     }

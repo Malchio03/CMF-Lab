@@ -128,6 +128,8 @@ impl PlayerState<'_> {
     }
 }
 
+pub const MINUTES_UNKNOWN: u16 = u16::MAX;
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Navigation {
     /// No destination.
@@ -153,15 +155,18 @@ pub enum Turn {
     UTurn = 7,
     Roundabout = 8,
     Arrive = 9,
+    /// The phone does not know it; `street` then has all there is to say.
+    Unknown = 10,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Directions<'a> {
     pub state: Navigation,
     pub turn: Turn,
-    /// Metres to the turn, and to the destination.
+    /// Metres to the turn, and to the destination. A distance of 0 is "here", or unknown.
     pub distance: u16,
     pub remaining: u32,
+    /// [`MINUTES_UNKNOWN`] if the phone cannot tell.
     pub minutes: u16,
     pub street: &'a str,
 }
@@ -468,7 +473,8 @@ fn navigation(byte: u8) -> Result<Navigation, DecodeError> {
 
 fn turn(byte: u8) -> Result<Turn, DecodeError> {
     use Turn::*;
-    let all = [Straight, SlightLeft, Left, SharpLeft, SlightRight, Right, SharpRight, UTurn, Roundabout, Arrive];
+    let all =
+        [Straight, SlightLeft, Left, SharpLeft, SlightRight, Right, SharpRight, UTurn, Roundabout, Arrive, Unknown];
     all.get(usize::from(byte)).copied().ok_or(DecodeError::BadValue)
 }
 

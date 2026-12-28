@@ -33,6 +33,10 @@ SCENARIOS = {
         f"{PAIR}; {tap('messages')}; wait 1500; shot list; {tap('row 2')}; wait 1500; shot chat; {tap('quick')}; wait 400; shot replies; {tap('row 3')}; wait 1500; shot sent; {tap('write')}; wait 400; {written('ok')}; wait 1000; {tap('send')}; wait 1500; shot typed; {tap('quick')}; wait 400; {tap('heart')}; wait 1500; shot heart",
         ["chat", "chat text", "replies", "ack"],
     ),
+    "GoogleMapsTest": (
+        f"{PAIR}; {tap('map')}; wait 3000; shot far; wait 2500; shot near; wait 2500; shot words; {tap('end')}; {tap('end')}; wait 1500; shot ended",
+        ["directions underway", "map", "directions underway", "directions underway", "ack", "directions idle"],
+    ),
     "NavigationTest": (
         f"{PAIR}; {tap('map')}; " + "; ".join(f"wait 2000; shot map{i}" for i in range(14)) + f"; {tap('end')}; {tap('end')}; wait 1500; shot ended",
         ["directions underway", "map", "directions off_route", "directions arrived", "directions idle"],

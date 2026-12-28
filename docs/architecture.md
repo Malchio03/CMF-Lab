@@ -144,6 +144,21 @@ is silent. The engine is an app of its own, chosen in Android's settings, and it
 The watch has a speaker too, and the SDK can stream sound to it. That needs a steady stream over Bluetooth and code on the
 watch, which has a few hundred bytes left.
 
+### Google Maps comes first
+
+A trip that the user starts in Google Maps appears on the watch by itself. The companion reads the notification that Maps
+shows while it navigates, with the access that the user gave for music and messages: the turn, the distance, the street
+and the time of arrival. "End" on the watch presses the button in that notification. Maps speaks for itself, so the
+companion is silent. If the companion has a trip of its own at the same time, the watch shows the one from Maps.
+
+`GoogleMaps` in `core` reads the texts. Their form is not documented and has changed before, so what it does not
+recognise goes to the watch in the words of Maps, without an arrow: a wrong turn is worse than none. The turn is
+recognised in English, as checked with the app; the Italian phrases are not confirmed. The notification has no
+position and no route, so there is no map. The companion's own navigation, which has one, remains for that.
+
+The alternatives were reading the screen (the accessibility service sees everything the user does) and comparing the
+picture of the arrow, which changes with every new design.
+
 ### The map is made of lines
 
 An image of the screen has 434 KB, about 3,500 messages, and would need a new one at every step. A map for the watch is

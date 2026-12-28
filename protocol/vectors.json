@@ -270,6 +270,17 @@
     "street": "ssssssssssssssssssssssssssssssssssssssssssssssss"
    },
    {
+    "name": "only words",
+    "hex": "87020a000000000000ffff0f54616b652074686520737461697273",
+    "kind": "directions",
+    "state": "underway",
+    "turn": "unknown",
+    "distance": 0,
+    "remaining": 0,
+    "minutes": 65535,
+    "street": "Take the stairs"
+   },
+   {
     "name": "empty map",
     "hex": "880000",
     "kind": "map",
@@ -769,7 +780,7 @@
    },
    {
     "name": "unknown turn",
-    "hex": "87020a000000000000000000",
+    "hex": "87020b000000000000000000",
     "error": "bad_value"
    },
    {

@@ -47,6 +47,7 @@ VALID = [
     ("no destination", "directions", {"state": "idle", "turn": "straight", "distance": 0, "remaining": 0, "minutes": 0, "street": ""}),
     ("under way", "directions", {"state": "underway", "turn": "slight_right", "distance": 120, "remaining": 70000, "minutes": 65, "street": "Via Nicolò Tartaglia"}),
     ("longest directions", "directions", {"state": "off_route", "turn": "arrive", "distance": 65535, "remaining": 4294967295, "minutes": 65535, "street": "s" * 48}),
+    ("only words", "directions", {"state": "underway", "turn": "unknown", "distance": 0, "remaining": 0, "minutes": 65535, "street": "Take the stairs"}),
     ("empty map", "map", {"part": 0, "parts": 0, "lines": []}),
     ("map", "map", {"part": 1, "parts": 3, "lines": [
         {"route": True, "points": [[0, 0], [0, -20], [35, -101]]}, {"route": False, "points": [[-117, 40], [127, -128]]}]}),
@@ -101,7 +102,7 @@ INVALID = [
     ("replies for a chat that takes none", "8600010141", "bad_value"),
     ("neither open nor closed", "860200", "bad_value"),
     ("unknown navigation state", "8706" + "00" * 10, "bad_value"),
-    ("unknown turn", "87020a" + "00" * 9, "bad_value"),
+    ("unknown turn", "87020b" + "00" * 9, "bad_value"),
     ("directions without a street", "870200" + "00" * 8, "bad_length"),
     ("map with too many parts", "880004" + "0200000101", "bad_value"),
     ("map part without lines", "880001", "bad_length"),

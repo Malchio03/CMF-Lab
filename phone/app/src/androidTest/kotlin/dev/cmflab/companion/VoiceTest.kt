@@ -27,6 +27,7 @@ class VoiceTest {
         assertEquals("Tra 40 metri arrivi a destinazione", said("it", Announcement.Next(Turn.ARRIVE, 40, "")))
         assertEquals("In 2 kilometres turn sharp left onto High Street", said("en", Announcement.Next(Turn.SHARP_LEFT, 2000, "High Street")))
         assertEquals("You will hear English where there is no translation", "Now turn around", said("fr", Announcement.Next(Turn.U_TURN, null, "")))
-        for (turn in Turn.entries) for (language in listOf("it", "en")) said(language, Announcement.Next(turn, null, "")) // none is missing
+        // none is missing; VoiceGuide never tells an unknown turn
+        for (turn in Turn.entries - Turn.UNKNOWN) for (language in listOf("it", "en")) said(language, Announcement.Next(turn, null, ""))
     }
 }

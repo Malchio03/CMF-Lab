@@ -19,6 +19,7 @@ import android.service.notification.StatusBarNotification
 import android.util.Log
 import dev.cmflab.core.Destination
 import dev.cmflab.core.Fix
+import dev.cmflab.core.GuidanceFeature
 import dev.cmflab.core.MessagesFeature
 import dev.cmflab.core.MusicFeature
 import dev.cmflab.core.NavigationFeature
@@ -60,6 +61,8 @@ class WatchService : Service(), Transport.Listener, NotificationAccess.Observer 
     private lateinit var media: MediaSessions
     private lateinit var conversations: Conversations
     private lateinit var navigation: NavigationFeature
+    private val guidance = GuidanceFeature(onChange = ::changed)
+    private val otherNavigation = OtherNavigation(guidance)
     private lateinit var locations: Locations
     private lateinit var voice: Voice
     private var access: NotificationAccess? = null
@@ -147,6 +150,7 @@ class WatchService : Service(), Transport.Listener, NotificationAccess.Observer 
             if (this.access != null) media.stop()
             this.access = access
             if (access != null) media.start()
+            otherNavigation.present(access?.present().orEmpty())
             when {
                 access != null -> conversations.present(access.present())
                 // Android also ends the access for a while by itself; only the user takes it back
@@ -156,11 +160,17 @@ class WatchService : Service(), Transport.Listener, NotificationAccess.Observer 
     }
 
     override fun onPosted(notification: StatusBarNotification) {
-        handler.post { conversations.posted(notification) }
+        handler.post {
+            conversations.posted(notification)
+            otherNavigation.posted(notification)
+        }
     }
 
     override fun onRemoved(notification: StatusBarNotification) {
-        handler.post { conversations.removed(notification) }
+        handler.post {
+            conversations.removed(notification)
+            otherNavigation.removed(notification)
+        }
     }
 
     private fun changed() {
@@ -187,6 +197,7 @@ class WatchService : Service(), Transport.Listener, NotificationAccess.Observer 
 
     private fun features() = listOf(
         MusicFeature { media.players },
+        guidance, // first: the user started it outside of the companion, and it is what the phone shows
         navigation,
         MessagesFeature(store::quickReplies) { conversations.chats },
     )

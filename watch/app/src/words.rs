@@ -37,7 +37,7 @@ pub const SENT: &str = "Consegnato a WhatsApp";
 pub const MAYBE_SENT: &str = "Controlla sul telefono";
 pub const NOT_SENT: &str = "Risposta non inviata";
 
-pub const CHOOSE: [&str; 2] = ["Scegli una meta", "in CMF Lab sul telefono"];
+pub const CHOOSE: [&str; 2] = ["Avvia Google Maps", "o scegli in CMF Lab"];
 pub const MAP_DATA: &str = "Dati: OpenStreetMap";
 pub const FINDING: &str = "Cerco la strada per";
 pub const NO_WAY: &str = "Nessuna strada per";
@@ -49,7 +49,7 @@ pub const ARRIVAL: &str = "Arrivo ";
 pub const END: &str = "Termina";
 pub const CONFIRM: &str = "Conferma";
 /// In the order of `Turn`.
-pub const TURNS: [&str; 10] = [
+pub const TURNS: [&str; 11] = [
     "Prosegui dritto",
     "Mantieni la sinistra",
     "Svolta a sinistra",
@@ -60,6 +60,7 @@ pub const TURNS: [&str; 10] = [
     "Torna indietro",
     "Prendi la rotatoria",
     "Destinazione",
+    "",
 ];
 
 pub const SETTINGS: &str = "Impostazioni";

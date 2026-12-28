@@ -26,8 +26,8 @@
     <string name="done">Fatto</string>
 
     <string name="access_title">Accesso alle notifiche</string>
-    <string name="access_explanation">Per vedere musica e messaggi, Android richiede l\'accesso alle notifiche per CMF Lab. Se l\'interruttore è grigio, apri la pagina dell\'app nelle impostazioni, tocca il menu e scegli “Consenti impostazioni con limitazioni”.</string>
-    <string name="access_granted">CMF Lab può controllare i lettori di questo telefono. I messaggi hanno un interruttore a parte.</string>
+    <string name="access_explanation">Per vedere musica, messaggi e indicazioni di Google Maps, Android richiede l\'accesso alle notifiche per CMF Lab. Se l\'interruttore è grigio, apri la pagina dell\'app nelle impostazioni, tocca il menu e scegli “Consenti impostazioni con limitazioni”.</string>
+    <string name="access_granted">CMF Lab può controllare i lettori di questo telefono e mostra sull\'orologio le indicazioni di Google Maps. I messaggi hanno un interruttore a parte.</string>
     <string name="access_open">Apri le impostazioni</string>
 
     <string name="messages_title">Messaggi</string>
