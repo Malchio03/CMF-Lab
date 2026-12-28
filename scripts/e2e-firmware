@@ -1,23 +1,32 @@
 #!/usr/bin/env python3
 """Tries the package on the watch's real firmware, in an emulator: installing, pairing, music, chats, map, restart.
 
-    scripts/package && scripts/e2e-firmware <folder>
+    scripts/package && scripts/e2e-firmware <folder>              # a fake phone behind the SDK's bridge
+    scripts/e2e-firmware <folder> --android <port>                # the companion on an Android emulator
+
+With --android both emulators are on one virtual radio: start the Android one with
+`-netsim-args "--hci-port <port> --no-shutdown"` and build the two APKs. The companion there is replaced, never one on a phone.
 
 The folder holds what may not be in this repository: `cmf-watch-sdk` at the commit of watch/Cargo.toml, built with its
 scripts/build-fw, and `cmf-watch-utils` with the emulator in runtime/ and storage made by `emu prepare-fixtures`. Run it
 in the SDK's Python environment, as docs/firmware-emulator.md shows. Bluetooth is Netsim's, from the Android emulator.
-The fake phone is behind the SDK's bridge. No watch is involved. Pictures go to <folder>/shots.
+No watch is involved. Pictures go to <folder>/shots.
 """
 
+import contextlib
 import pathlib
 import shutil
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 
 HERE = pathlib.Path(__file__).resolve().parent.parent
 FOLDER = pathlib.Path(sys.argv[1]).resolve()
+RADIO = int(sys.argv[3]) if sys.argv[2:3] == ["--android"] else None
 SDK = FOLDER / "cmf-watch-sdk"
+COMPANION = "dev.cmflab.companion"
 STACK, ENOUGH = 8192, 2048    # bytes; at least this much of the stack must never have been used
 NONE = b"\xff"                # the loader's "no app is running"
 
@@ -80,9 +89,7 @@ def use(watch, phone, peer):
     watch.look("chats", 0.5)
     watch.tap("row 1", 2)
     watch.tap("write", 1)
-    for key, times in ((0, 3), (2, 3), (0, 1), (4, 3)):    # c i a o
-        for _ in range(times):
-            watch.tap((107 + 126 * (key % 3), 177 + 57 * (key // 3)))
+    write(watch, ((0, 3), (2, 3), (0, 1), (4, 3)))    # ciao
     watch.look("typed", 1)
     watch.tap("send", 2)
     watch.look("sent")
@@ -106,15 +113,115 @@ def use(watch, phone, peer):
     expect("it connects again without the code", len(peer.heard) > heard, True)
 
 
+def write(watch, letters):
+    for key, times in letters:
+        for _ in range(times):
+            watch.tap((107 + 126 * (key % 3), 177 + 57 * (key // 3)))
+
+
+def adb(*arguments):
+    program = shutil.which("adb") or str(pathlib.Path.home() / "Library/Android/sdk/platform-tools/adb")
+    return subprocess.run([program, "-e", *arguments], capture_output=True, text=True).stdout
+
+
+def android(watch, test, act=None, *options):
+    """Runs one of the companion's tests. `act` is what the finger does on the watch once the two are connected."""
+    result = []
+    options = [word for option in options for word in ("-e", option, "yes")]
+    adb("logcat", "-c")
+    running = threading.Thread(target=lambda: result.append(adb(
+        "shell", "am", "instrument", "-w", "-e", "class", f"{COMPANION}.{test}", "-e", "simulator", "bluetooth",
+        "-e", "code", simulator.CODE, *options, f"{COMPANION}.test/androidx.test.runner.AndroidJUnitRunner")))
+    running.start()
+    if act:
+        end = time.monotonic() + 60
+        while "connection: OPEN" not in adb("logcat", "-d", "-s", "WatchService") and time.monotonic() < end:
+            time.sleep(0.5)
+        act()
+    running.join()
+    watch.look(f"android-{test.split('#')[-1]}", 0.2)
+    if "\nOK (" not in result[0]:
+        print(result[0], *adb("logcat", "-d", "-s", "BleTransport", "WatchService", "AndroidRuntime").splitlines()[-30:], sep="\n")
+    expect(f"{test} {' '.join(options[1::3])}", "\nOK (" in result[0], True)
+    expect("nothing leaked, nothing crashed", "leaked IntentReceiver" in adb("logcat", "-d") or "FATAL EXCEPTION" in adb("logcat", "-d", "-s", "AndroidRuntime"), False)
+
+
+def use_with_android(watch):
+    apk = HERE / "phone/app/build/outputs/apk"
+    for package in ("debug/app-debug.apk", "androidTest/debug/app-debug-androidTest.apk"):
+        expect(f"install {package}", "Success" in adb("install", "-r", str(apk / package)), True)
+    watch.tap("music", 1)
+    for digit in simulator.CODE:
+        watch.tap(digit)
+    android(watch, "PairingTest")
+
+    def music():
+        watch.tap("music", 2)
+        watch.tap("next", 1.5)
+        watch.tap("play", 1.5)
+        watch.emulator.send("r -80", pause=1.5)    # a click with delta +1
+
+    android(watch, "MusicTest", music, "neighbour")
+    watch.crown()    # from the volume to the player
+    watch.crown()
+
+    def messages():
+        watch.tap("messages", 2)
+        watch.tap("row 2", 2)
+        watch.tap("quick", 1)
+        watch.tap("row 3", 2)
+        watch.tap("write", 1)
+        write(watch, ((4, 3), (3, 2)))    # ok
+        watch.emulator.sleep(1)
+        watch.tap("send", 2)
+        watch.tap("quick", 1)
+        watch.tap("heart", 2)
+
+    android(watch, "MessagesTest", messages)
+    watch.crown()
+    watch.crown()
+    android(watch, "BluetoothTest#staysConnectedWhenTheOtherAppLeaves", None, "neighbour")
+    android(watch, "BluetoothTest#connectsAgainAfterBluetoothWasOff")
+
+    def away():
+        boots = watch.emulator.uart().count("*** Booting Zephyr")
+        watch.emulator.qmp.request("system_reset")    # without a goodbye, as when it is out of range
+        harness.wait_boot(watch.emulator, boots)
+        harness.open_menu(watch.emulator)
+        watch.tap((200, 180), 2)
+
+    android(watch, "BluetoothTest#connectsAgainAfterTheWatchWasAway", away)
+
+
+@contextlib.contextmanager
+def installed():
+    """The emulated watch with the loader and the app, on its own radio or on the Android emulator's."""
+    names = ["loader", "cmflab"]
+    if not RADIO:
+        with harness.installed(names, "cmflab") as both:
+            yield both
+        return
+    with harness.Emu("cmflab", nor=harness.patched_paired_nor(), hci_port=RADIO) as emulator:
+        emulator.wait_uart("launcher enter", 90)
+        emulator.keep_awake()
+        for name in names:
+            harness.cli_out(["install", SDK / "target" / f"{name}.wp2app", "--hci-port", RADIO])
+        yield emulator, RADIO
+
+
 def main():
     (FOLDER / "shots").mkdir(exist_ok=True)
     shutil.copy(HERE / "watch/target/cmflab.wp2app", SDK / "target")
-    with harness.installed(["loader", "cmflab"], "cmflab") as (emulator, bluetooth), tempfile.TemporaryDirectory() as folder:
+    with installed() as (emulator, bluetooth), tempfile.TemporaryDirectory() as folder:
         harness.open_menu(emulator)
         watch = Watch(emulator)
         save_png(FOLDER / "shots/menu.png", *emulator.frame())
         watch.tap((200, 180), 2)
         watch.look("start")
+        if RADIO:
+            use_with_android(watch)
+            finish(watch, boots=2)    # one restart was the test's
+            return
         port = harness.free_port()
         bridge = subprocess.Popen([sys.executable, "-m", "wp2apps.cli", "bridge", "--port", str(port), "--hci-port", str(bluetooth)],
                                   env={"PYTHONPATH": str(SDK / "src")}, stdout=subprocess.PIPE)
@@ -124,11 +231,15 @@ def main():
             use(watch, phone, simulator.Peer(port, phone))
         finally:
             bridge.terminate()
-        log = emulator.uart()
-        expect("the watch never restarted", log.count("*** Booting Zephyr"), 1)
-        expect("no fatal error", "FATAL" in log, False)
-        print(f"most stack used: {STACK - watch.least} of {STACK} bytes")
-        expect("enough stack is left", watch.least >= ENOUGH, True)
+        finish(watch, boots=1)
+
+
+def finish(watch, boots):
+    log = watch.emulator.uart()
+    expect("the watch did not restart by itself", log.count("*** Booting Zephyr"), boots)
+    expect("no fatal error", "FATAL" in log, False)
+    print(f"most stack used: {STACK - watch.least} of {STACK} bytes")
+    expect("enough stack is left", watch.least >= ENOUGH, True)
 
 
 main()

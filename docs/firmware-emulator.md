@@ -28,12 +28,27 @@ export CMF_WATCH_UTILS=~/cmf-emulator/cmf-watch-utils WP2_QEMU=~/cmf-emulator/cm
 uv run --locked --with cryptography python ~/Desktop/CMF-Lab/scripts/e2e-firmware ~/cmf-emulator
 ```
 
+## With the Android companion
+
+The companion's own Bluetooth code runs too, if both emulators share a radio. Stop the Android emulator first, then:
+
+```bash
+~/Library/Android/sdk/emulator/emulator -avd <name> -read-only -netsim-args "--hci-port 17310 --no-shutdown"
+(cd phone && ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest)
+```
+
+and add `--android 17310` to the command above. This `netsimd` does not end with the emulator: stop it by its process id. The
+script only talks to emulators (`adb -e`), also when a phone is connected.
+
+It pairs, plays music while a second GATT client is on the same link, answers messages, lets the second client leave, turns
+Bluetooth off and on, and restarts the watch without a goodbye.
+
 ## What it shows, and what not
 
 Checked on 2026-12-28: the package installs, the menu shows the icon, and pairing, music, a typed reply, the map, leaving the
-app and connecting again work. The app used 4300 of the 8192 bytes of stack, the loader's functions included; the watch did
+app and connecting again work, both with the fake phone and, but for the map, with the companion over virtual Bluetooth. The app used 4300 of the 8192 bytes of stack, the loader's functions included; the watch did
 not restart.
 
-It does not show how a real radio behaves, how fast or steady the picture is, what the battery says, or whether a real watch
-survives the update of its firmware: the emulator has its own start-up code instead of the watch's. The companion's
-`BleTransport` was not part of it either; the phone was `scripts/fake_phone.py` behind the SDK's bridge.
+It does not show how a real radio behaves, whether Android lists the real watch among the paired devices (the test finds it by
+scanning, which the companion does not do), how it goes next to the real Nothing X, how fast or steady the picture is, what the battery says, or whether a real watch
+survives the update of its firmware: the emulator has its own start-up code instead of the watch's.

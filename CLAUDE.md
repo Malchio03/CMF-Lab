@@ -19,7 +19,7 @@ Read `README.md`, `docs/architecture.md` and `protocol/README.md` first. This fi
 |---|---|---|
 | 1 | Encrypted protocol, command tracker, vectors | Done |
 | 2 | Watch app: launcher, pairing, music, settings | Done |
-| 3 | Android companion: core, BLE, background service | Done, BLE itself never run |
+| 3 | Android companion: core, BLE, background service | Done, BLE run between two emulators only |
 | 4 | Music: MediaSession | Done, not tried with Spotify and MetroList |
 | 5 | WhatsApp: notifications and quick replies | Done, not tried with WhatsApp itself |
 | 6 | Navigation: OpenStreetMap, route, GPS, directions | Done, tried with an emulated GPS and the real servers |
@@ -38,7 +38,8 @@ Read `README.md`, `docs/architecture.md` and `protocol/README.md` first. This fi
    stack. None of it can be answered by the simulator.
 3. To install: the watch needs the patched firmware of the SDK (stock 1.0.0.73, `docs/ota.md` there), then the loader, then
    `watch/target/cmflab.wp2app` (`scripts/package`). The package passed `scripts/e2e-firmware` on the emulated firmware on
-   2026-12-28 (`docs/firmware-emulator.md`, set up in `~/cmf-emulator`). Not tried: `BleTransport`, and the update of the firmware.
+   2026-12-28 (`docs/firmware-emulator.md`, set up in `~/cmf-emulator`). `--android` does the same with the
+   companion's `BleTransport`, also passed. Not tried: the update of the firmware, and which way the real crown turns the volume.
    No way back after a failed update of a real watch is proven; cmf-watch-utils has the stock images.
 4. Before anybody else gets the apps: the rules for the logos, and the notices of the libraries that are built in.
 
@@ -59,9 +60,11 @@ Read `README.md`, `docs/architecture.md` and `protocol/README.md` first. This fi
   fails above 5 KiB; on the emulated firmware 4.3 KB were used in all, with the loader's functions.
 - The image is at its limit: 376 bytes are left (2026-12-28). `opt-level = "z"` and the shared rows of the letters are
   already used. If something has to go: the emoji take 6 KB, the letters outside Latin-1 in the small font about 5 KB.
-- `BleTransport` was compiled and linted, never executed: the emulator talks to the simulator through
+- `BleTransport` runs in `scripts/e2e-firmware <folder> --android <port>`. Elsewhere the emulator talks to the simulator through
   `SimulatorTransport` (debug builds only, watch address `sim:10.0.2.2:port`). On a phone the same class works through
   `adb reverse`, and the debug build lists that simulator among the watches.
+- What stops after `onDestroy` on the service's thread must not use the service as context for a receiver: Android has removed it
+  by then.
 - Compose BOM 2026.09.00 is the newest that compiles with platform 37.0; later ones want 37.1.
 - The newest HELLO is stored per pairing `generation`, so a service that is stopping cannot spoil a new pairing.
 - The state of a screen never takes more than 4 messages: the SDK's incoming queue holds 4.
