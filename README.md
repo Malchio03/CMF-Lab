@@ -1,6 +1,25 @@
 # CMF Lab
 
-Independent apps for the CMF Watch Pro 2, with an Android companion to connect them to the phone.
+Maps, messages and music on the CMF Watch Pro 2: an app for the watch in Rust, and an Android companion in Kotlin that connects
+it to the phone.
+
+| <img src="docs/images/home.png" width="200" alt="The four symbols of the launcher"> | <img src="docs/images/chats.png" width="200" alt="A list of chats"> | <img src="docs/images/chat.png" width="200" alt="An open chat"> | <img src="docs/images/keypad.png" width="200" alt="A reply on the keypad"> |
+|:---:|:---:|:---:|:---:|
+| Launcher | Recent chats | A chat | Typing a reply |
+| <img src="docs/images/replies.png" width="200" alt="Ready-made replies and four emoji"> | <img src="docs/images/map.png" width="200" alt="A map with the next turn"> | <img src="docs/images/music.png" width="200" alt="A track with a wave as its progress"> | <img src="docs/images/cover.png" width="200" alt="The cover of the track"> |
+| Quick replies | The next turn | Music and volume | A swipe shows the cover |
+
+The pictures come from the simulator, with made-up people and music (`scripts/make_screenshots.py`). The watch speaks Italian; its
+texts are all in [words.rs](watch/app/src/words.rs).
+
+## What it does
+
+- **Messages**: reads WhatsApp chats that arrived as notifications, and answers with a keypad, ready-made replies or emoji.
+- **Maps**: shows the turns of a trip started in Google Maps, with the streets around the next one. The companion can also plan its own
+  route with OpenStreetMap and speak the directions.
+- **Music**: controls Spotify and Metrolist, with progress, volume and cover.
+- **Privacy**: all traffic between watch and phone is encrypted (ChaCha20-Poly1305), after pairing with a code of 24 digits.
+- **Small**: the whole watch app fits into 128 KiB, with 8 KiB of stack.
 
 > CMF Lab is a community project. It is not affiliated with, endorsed by or supported by Nothing Technology or CMF.
 > Product names belong to their owners.
@@ -18,7 +37,7 @@ With a watch as it was bought, the turns of Google Maps work as notifications.
 | `watch/protocol/` | The protocol in Rust | Tested |
 | `watch/app/` | The watch app: launcher, pairing, music with volume and covers, messages with a keypad, map, settings | Tested in the simulator |
 | `watch/design/` | The sheet of symbols that the watch app is drawn from, and its icon | |
-| `scripts/` | Simulator launcher, protocol in Python, a stand-in for the phone, the generator of letters and symbols | Working |
+| `scripts/` | Simulator launcher, protocol in Python, a stand-in for the phone, the generators of letters, symbols and screenshots | Working |
 | `tests/` | End-to-end tests: the real watch app against the stand-in | Working |
 | `phone/core/` | The phone's side in Kotlin, without Android: encrypted session, the firmware's channel protocol, routes and map drawing | Tested |
 | `phone/app/` | Android companion: pairing, background service, music and covers, WhatsApp messages, navigation, turns of Google Maps as notifications, Bluetooth | Tested in the emulator, Bluetooth with the emulated watch |
@@ -81,6 +100,12 @@ minutes of a private repository.
 
 Community apps need a modified firmware on the watch. Flashing it can go wrong, and this project has not verified a way
 to recover a watch afterwards. Nothing in this repository writes to a watch.
+
+## How it was made
+
+Malchio03 set the goals, decided on the design and the risks, and tried it on the watch and the phone. The code was written with
+Claude in Claude Code; the commits name it as a co-author. The reverse engineering of the watch's firmware is the work of the
+community behind the SDK below, not of this project.
 
 ## Built on
 

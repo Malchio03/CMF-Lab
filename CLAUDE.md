@@ -118,8 +118,8 @@ The study book is `~/Desktop/CMF-Lab-guide/CMF-Lab-libro.pdf`: guide 0 (theory) 
 - Debug builds also treat their own notifications as a messenger's, for `MessagesTest`.
 - The cover (2026-12-28, asked for by the owner) needs 7.2 KB from the loader's memory service; the simulator has none and uses a
   static. A swipe to the right is the watch's own "back", so only the one to the left is free. The simulator handles messages every
-  250 ms, so a cover takes 6 s there; on the emulated firmware 19 it took 2.3 s. Not tried on a real watch or with the pictures of
-  the real Spotify and Metrolist. The phone's app and the watch app must again come from the same commit.
+  250 ms, so a cover takes 6 s there; on the emulated firmware 19 it took 2.3 s. The owner says that it works on the real watch and phone
+  (2026-12-28, without details). The phone's app and the watch app must again come from the same commit.
 - The map redraws the whole screen once a second into the SDK's single buffer. Whether that flickers can only be seen on
   a watch; the SDK's "direct display" has a second buffer.
 - Directions are spoken by the phone (`VoiceGuide`, `Voice`), on by default. The owner asked for it on 2026-12-28, "as on
@@ -154,6 +154,7 @@ The study book is `~/Desktop/CMF-Lab-guide/CMF-Lab-libro.pdf`: guide 0 (theory) 
 - The simulator refuses to hide the loader's clock (-95), so its screenshots show it above the header. The app draws its
   own time only when the loader agreed.
 - `com.metrolist.music` as Metrolist's package name comes from APKMirror and IzzyOnDroid (checked on 2026-12-28).
+- `scripts/make_screenshots.py` makes the pictures of the README, with made-up chats. Never put real ones there.
 - `scripts/e2e` and `scripts/e2e-android` with `SHOTS=folder` keep the watch's screenshots.
 - The license is Apache-2.0, chosen by the owner on 2026-12-28. `LICENSE` is the unchanged text of apache.org; what is
   special to this project goes in `NOTICE`.
