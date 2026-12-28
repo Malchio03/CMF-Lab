@@ -5,10 +5,11 @@ Independent apps for the CMF Watch Pro 2, with an Android companion to connect t
 > CMF Lab is a community project. It is not affiliated with, endorsed by or supported by Nothing Technology or CMF.
 > Product names belong to their owners.
 
-**Status: early development.** The watch app runs in a simulator on a computer, and on the watch's firmware in an emulator
-([docs/firmware-emulator.md](docs/firmware-emulator.md)). It has never been installed on a watch.
-The Android companion runs in an emulator and talks to the simulated watch over the network; its Bluetooth part has
-never met a real watch.
+**Status: paused on 2026-12-28, with everything planned built.** The watch app runs in a simulator on a computer, and on the
+watch's firmware in an emulator ([docs/firmware-emulator.md](docs/firmware-emulator.md)). It has never been installed on a
+watch, because that needs a modified firmware and no way back from a bad one is proven.
+The Android companion runs on a phone. It was tried with the simulated watch over a cable, and over Bluetooth with the
+emulated one. What works today with a watch as it was bought are the turns of Google Maps as notifications.
 
 | Part | What it is | State |
 |---|---|---|
@@ -19,7 +20,7 @@ never met a real watch.
 | `scripts/` | Simulator launcher, protocol in Python, a stand-in for the phone, the generator of letters and symbols | Working |
 | `tests/` | End-to-end tests: the real watch app against the stand-in | Working |
 | `phone/core/` | The phone's side in Kotlin, without Android: encrypted session, the firmware's channel protocol, routes and map drawing | Tested |
-| `phone/app/` | Android companion: pairing, background service, music, WhatsApp messages, navigation, turns of Google Maps as notifications, Bluetooth | Tested in the emulator, except Bluetooth |
+| `phone/app/` | Android companion: pairing, background service, music, WhatsApp messages, navigation, turns of Google Maps as notifications, Bluetooth | Tested in the emulator, Bluetooth with the emulated watch |
 
 [docs/architecture.md](docs/architecture.md) explains how the parts fit together and why.
 

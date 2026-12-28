@@ -20,15 +20,22 @@ Read `README.md`, `docs/architecture.md` and `protocol/README.md` first. This fi
 |---|---|---|
 | 1 | Encrypted protocol, command tracker, vectors | Done |
 | 2 | Watch app: launcher, pairing, music, settings | Done |
-| 3 | Android companion: core, BLE, background service | Done, BLE run between two emulators only |
-| 4 | Music: MediaSession | Done, not tried with Spotify and MetroList |
-| 5 | WhatsApp: notifications and quick replies | Done, not tried with WhatsApp itself |
+| 3 | Android companion: core, BLE, background service | Done, BLE with the community firmware run between two emulators only |
+| 4 | Music: MediaSession | Done, the owner says it works on the phone |
+| 5 | WhatsApp: notifications and quick replies | Done, the owner says it works on the phone |
 | 6 | Navigation: OpenStreetMap, route, GPS, directions | Done, tried with an emulated GPS and the real servers |
 | | Emoji to send, spoken directions | Done, not tried on the phone |
 | | Google Maps' own trips on the watch, with the streets | Done, the owner says it works on the phone |
 | | Turns of Google Maps as notifications, for the stock watch | Done, the example reaches the owner's watch; not tried on a trip |
 | | New look from the owner's drawings, a keypad for replies, volume, "end the trip" | Done |
 | 7 | End-to-end tests, GitHub Actions, documentation, license proposal | Done |
+
+## Paused
+
+The owner paused the project on 2026-12-28, to study it and not to risk the watch. Nothing is half done: `main` holds everything
+and its CI passed. Do not start new work unasked. What stays in use is the companion with "Turns as notifications".
+The study book is `~/Desktop/CMF-Lab-guide/CMF-Lab-libro.pdf`: guide 0 (theory) and the guides 1 to 15 in one file, built with
+`sorgenti/build.py --book`. To resume, begin with step 0.
 
 ## Next steps
 
