@@ -5,7 +5,6 @@
 //! to this HELLO from a recording of an older one.
 
 use crate::{Channel, Frame, HELLO, MAGIC, PairingKey, TAG_LEN, VERSION, WELCOME};
-use hkdf::Hkdf;
 use hmac::{Hmac, KeyInit, Mac};
 use sha2::Sha256;
 
@@ -90,12 +89,22 @@ fn checked(bytes: &[u8], kind: u8, len: usize) -> Option<(&[u8], &[u8])> {
 
 /// HMAC-SHA256 over the parts, with a key that is used for nothing else.
 fn authenticator(key: &PairingKey, parts: &[&[u8]]) -> Hmac<Sha256> {
-    // HMAC fills a key shorter than its block with zeros; doing it here leaves no length to go wrong
+    hmac(&expand(&key.to_bytes(), b"cmflab v2 handshake"), parts)
+}
+
+/// For keys of at most 64 bytes, the block of SHA-256; all of ours are shorter.
+fn hmac(key: &[u8], parts: &[&[u8]]) -> Hmac<Sha256> {
+    // HMAC fills a shorter key with zeros; doing it here leaves no length to go wrong
     let mut block = [0; 64];
-    block[..32].copy_from_slice(&expand(&key.to_bytes(), b"cmflab v2 handshake"));
+    block[..key.len()].copy_from_slice(key);
     let mut mac = <Hmac<Sha256> as KeyInit>::new(&block.into());
     parts.iter().for_each(|part| mac.update(part));
     mac
+}
+
+/// HKDF-Extract (RFC 5869).
+pub(crate) fn extract(salt: &[u8], secret: &[u8]) -> [u8; 32] {
+    hmac(salt, &[secret]).finalize().into_bytes().into()
 }
 
 /// The keys (watch to phone, phone to watch), from the pairing key and what both sides contributed.
@@ -103,18 +112,14 @@ fn session_keys(key: &PairingKey, hello: &[u8], welcome: &[u8]) -> ([u8; 32], [u
     let mut salt = [0; 8 + NONCE_LEN];
     salt[..8].copy_from_slice(&hello[4..12]);
     salt[8..].copy_from_slice(&welcome[4..4 + NONCE_LEN]);
-    let (session, _) = Hkdf::<Sha256>::extract(Some(&salt), &key.to_bytes());
-    let session = session.into();
+    let session = extract(&salt, &key.to_bytes());
     (expand(&session, b"cmflab v2 watch to phone"), expand(&session, b"cmflab v2 phone to watch"))
 }
 
+/// HKDF-Expand (RFC 5869) for 32 bytes, which are its first block. The `hkdf` crate does the same for any length, and
+/// takes 1 KB more on the watch.
 fn expand(key: &[u8; 32], purpose: &[u8]) -> [u8; 32] {
-    let mut out = [0; 32];
-    // Both can only fail for lengths other than the fixed ones used here.
-    if let Ok(hkdf) = Hkdf::<Sha256>::from_prk(key) {
-        let _ = hkdf.expand(purpose, &mut out);
-    }
-    out
+    hmac(key, &[purpose, &[1]]).finalize().into_bytes().into()
 }
 
 #[cfg(test)]

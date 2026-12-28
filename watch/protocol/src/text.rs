@@ -56,9 +56,15 @@ impl<const N: usize> Text<N> {
     }
 
     pub fn as_str(&self) -> &str {
-        // `push` only stores whole characters, so this cannot fail.
-        core::str::from_utf8(&self.bytes[..self.len]).unwrap_or_default()
+        text(&self.bytes, self.len)
     }
+}
+
+/// One function for all lengths of [`Text`].
+#[inline(never)]
+fn text(bytes: &[u8], len: usize) -> &str {
+    // `push` only stores whole characters, so this cannot fail.
+    core::str::from_utf8(&bytes[..len]).unwrap_or_default()
 }
 
 #[cfg(test)]

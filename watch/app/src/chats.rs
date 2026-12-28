@@ -187,7 +187,8 @@ impl Chats {
 
     /// The last line of the open chat: what a reply answers.
     pub fn question(&self) -> &str {
-        self.open.text.as_str().rsplit('\n').next().unwrap_or_default()
+        let text = self.open.text.as_str();
+        &text[text.bytes().rposition(|b| b == b'\n').map_or(0, |at| at + 1)..]
     }
 
     /// The reply for the open chat, as the user reads it.

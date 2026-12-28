@@ -143,7 +143,7 @@ impl Font {
         }
         let mut dots = [0; 4];
         let dots = ELLIPSIS.encode_utf8(&mut dots);
-        let start = self.start(text, max - self.width(dots)).trim_end();
+        let start = self.start(text, max - self.width(dots)).trim_ascii_end();
         let end = self.draw(s, x, y, start, ink);
         self.draw(s, end, y, dots, ink);
     }
@@ -182,24 +182,25 @@ impl Font {
 
     /// Breaks the text into lines, at spaces where possible. The last line gets all the rest. Returns how many there are.
     pub fn wrap<'a>(&self, text: &'a str, max: i32, lines: &mut [&'a str]) -> usize {
-        let mut rest = text.trim();
+        let mut rest = text.trim_ascii();
         let count = lines.len();
         for (at, line) in lines.iter_mut().enumerate() {
             if rest.is_empty() {
                 return at;
             }
-            let paragraph = rest.split('\n').next().unwrap_or(rest);
+            // bytes: what searches for characters takes 1 KB
+            let paragraph = &rest[..rest.bytes().position(|b| b == b'\n').unwrap_or(rest.len())];
             let mut taken = self.start(paragraph, max);
             if at + 1 == count {
                 taken = rest;
             } else if taken.len() < paragraph.len() && !paragraph[taken.len()..].starts_with(' ') {
-                taken = match taken.rfind(' ') {
+                taken = match taken.bytes().rposition(|b| b == b' ') {
                     Some(space) if space > 0 => &taken[..space],
                     _ if taken.is_empty() => &rest[..rest.chars().next().map_or(0, char::len_utf8)],
                     _ => taken, // one long word
                 };
             }
-            *line = taken.trim_end();
+            *line = taken.trim_ascii_end();
             rest = rest[taken.len()..].trim_start_matches(' ');
             rest = rest.strip_prefix('\n').unwrap_or(rest);
         }

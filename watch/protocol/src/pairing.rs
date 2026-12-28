@@ -1,7 +1,6 @@
 //! The code the phone shows and the user types on the watch, and the key made from it.
 
-use hkdf::Hkdf;
-use sha2::Sha256;
+use crate::handshake::extract;
 
 /// Digits in a pairing code: 22 random ones and 2 check digits.
 pub const CODE_LEN: usize = 24;
@@ -40,8 +39,7 @@ pub struct PairingKey([u8; 32]);
 
 impl PairingKey {
     pub fn from_code(code: &PairingCode) -> Self {
-        let (key, _) = Hkdf::<Sha256>::extract(Some(b"cmflab v2 pairing"), &code.0);
-        PairingKey(key.into())
+        PairingKey(extract(b"cmflab v2 pairing", &code.0))
     }
 
     /// From storage.

@@ -119,7 +119,7 @@ impl Draft {
 
     /// What would be sent.
     pub fn text(&self) -> &str {
-        self.text.as_str().trim()
+        self.text.as_str().trim_ascii()
     }
 
     /// Everything but [`Key::Send`]. A letter can change until [`Draft::settle`] is called after its time.
