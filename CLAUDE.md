@@ -23,7 +23,7 @@ Read `README.md`, `docs/architecture.md` and `protocol/README.md` first. This fi
 | 5 | WhatsApp: notifications and quick replies | Done, not tried with WhatsApp itself |
 | 6 | Navigation: OpenStreetMap, route, GPS, directions | Done, tried with an emulated GPS and the real servers |
 | | Emoji to send, spoken directions | Done, not tried on the phone |
-| | Google Maps' own trips on the watch | Done, not tried on the phone |
+| | Google Maps' own trips on the watch, with the streets | Done, the owner says it works on the phone |
 | | New look from the owner's drawings, a keypad for replies, volume, "end the trip" | Done |
 | 7 | End-to-end tests, GitHub Actions, documentation, license proposal | Done |
 
@@ -84,7 +84,8 @@ Read `README.md`, `docs/architecture.md` and `protocol/README.md` first. This fi
   guess. Unknown words get no arrow. Tests for the phone: `12-google-maps.pdf`.
 - The owner wanted to see the road too (2026-12-28), and Maps does not give its route. `NextStreet` marks only the next turn, if name,
   distance and direction agree with OpenStreetMap; needs "Allow all the time" for the position. Tried with the recorded words
-  of Maps on the real streets of Milan, not with Maps itself running. The 26.14 form has no metres left, so it gets no map.
+  of Maps on the real streets of Milan; on 2026-12-28 the owner reported that it works on the phone, without details (walking to
+  a turn, car and bike not confirmed). The 26.14 form has no metres left, so it gets no map.
 - `scripts/e2e-android` decrypts what the phone says and checks its order, because the watch gives nothing back for a
   map.
 - In tests use 127.0.0.1: Android's default loopback address is IPv6.
