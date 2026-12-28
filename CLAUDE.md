@@ -5,8 +5,9 @@ Read `README.md`, `docs/architecture.md` and `protocol/README.md` first. This fi
 ## Rules from the owner
 
 - Talk to the owner in Italian. Code, comments, commits and documentation in the repository are in English.
-- The owner decided on 2026-12-28 to put the app on the watch. Nothing was installed yet. Every step that writes to the watch
-  (firmware, loader, app) needs the owner's explicit yes for that step, after the risks were told.
+- The owner decided on 2026-12-28 not to risk the watch: it keeps the stock firmware 1.0.0.73, and nothing was ever installed
+  on it. The watch app stays in the repository as it is. Do not propose the firmware again; if the owner brings it up, every
+  step that writes to the watch (firmware, loader, app) needs an explicit yes for that step, after the risks were told.
 - Ask before destructive operations, force pushes, releases or changes of visibility. The repository stays private.
 - No code from CMFX, other community apps or `cmf-watch-utils` (AGPL-3.0). No keys, personal data or firmware.
 - Never say that something works without having checked it. Report passed, failed and not run separately.
@@ -25,18 +26,21 @@ Read `README.md`, `docs/architecture.md` and `protocol/README.md` first. This fi
 | 6 | Navigation: OpenStreetMap, route, GPS, directions | Done, tried with an emulated GPS and the real servers |
 | | Emoji to send, spoken directions | Done, not tried on the phone |
 | | Google Maps' own trips on the watch, with the streets | Done, the owner says it works on the phone |
+| | Turns of Google Maps as notifications, for the stock watch | Done, not tried with Nothing X and the watch |
 | | New look from the owner's drawings, a keypad for replies, volume, "end the trip" | Done |
 | 7 | End-to-end tests, GitHub Actions, documentation, license proposal | Done |
 
 ## Next steps
 
+0. The owner tries the turns as notifications on the stock watch (`15-svolte-come-notifiche.pdf`): whether Nothing X passes
+   them on, how late, and whether the second one of a turn shows up. Wait for the results.
 1. Try the companion on a real phone: Spotify, Metrolist, WhatsApp, GPS, the start after a reboot. No watch is needed.
    The owner does it with the list in `~/Desktop/CMF-Lab-guide/9-prova-sul-telefono.pdf`; wait for the results.
    Reported as fine on 2026-12-28 (Nothing A069P, Android 17): pairing, music, WhatsApp before the recent chats. Open:
    recent chats (`10-chat-recenti.pdf`), navigation, endurance.
 2. The watch itself, if and when the owner decides: BLE, the flicker of the map, what the loader's functions need of the
    stack. None of it can be answered by the simulator.
-3. To install: the watch needs the patched firmware of the SDK (stock 1.0.0.73, `docs/ota.md` there), then the loader, then
+3. Only if the owner changes the decision above. To install: the watch needs the patched firmware of the SDK (stock 1.0.0.73, `docs/ota.md` there), then the loader, then
    `watch/target/cmflab.wp2app` (`scripts/package`). The package passed `scripts/e2e-firmware` on the emulated firmware on
    2026-12-28 (`docs/firmware-emulator.md`, set up in `~/cmf-emulator`). `--android` does the same with the
    companion's `BleTransport`, also passed. The update to the SDK's firmware, an
@@ -45,7 +49,9 @@ Read `README.md`, `docs/architecture.md` and `protocol/README.md` first. This fi
    The steps are in `14-orologio-vero.pdf`, the files and a script that asks before each write in `~/cmf-emulator`
    (`public/files`, `orologio.sh`). They use the SDK's firmware `stub-v32` and the loader of 2026-12-24, built from source;
    `e2e-firmware` passed on them with both phones. No step was run on the watch.
-   No way back after a failed update of a real watch is proven; cmf-watch-utils has the stock images.
+   No way back is proven for a real watch whose firmware crashes at the start (researched on 2026-12-28): the screen "Please
+   connect to the app to upgrade again" belongs to the main program, crown + charger is unconfirmed, and the chip's USB
+   mode (ADFU) was never shown on this model. An update that only broke off has been repaired by others.
 4. Before anybody else gets the apps: the rules for the logos, and the notices of the libraries that are built in.
 
 ## Decisions that are easy to forget
@@ -56,8 +62,8 @@ Read `README.md`, `docs/architecture.md` and `protocol/README.md` first. This fi
   position and the volume.
 - `scripts/make_vectors.py` writes `protocol/vectors.json`. Never edit the JSON by hand or generate it from Rust or
   Kotlin.
-- `cmf-watch-workbench` could not be examined: GitHub answers 404 for it, also with the owner's account
-  (checked on 2026-12-27). Nothing in this project relies on it.
+- `cmf-watch-workbench` is at `ConnorSawaya/cmf-watch-workbench` (MIT), not under fmctools. It builds on the same SDK, and
+  nothing in this project relies on it.
 - Never use the position in `TOUCH_UP`: the SDK says it is unreliable on the watch, while the simulator hides that.
 - The icon comes from `scripts/make_icon.py`; `watch/.cargo/config.toml` tells the SDK's macro where it is.
 - The stack on the watch is 8 KiB and nothing guards it. The app's state is a static for that reason (with it on
@@ -98,6 +104,8 @@ Read `README.md`, `docs/architecture.md` and `protocol/README.md` first. This fi
   distance and direction agree with OpenStreetMap; needs "Allow all the time" for the position. Tried with the recorded words
   of Maps on the real streets of Milan; on 2026-12-28 the owner reported that it works on the phone, without details (walking to
   a turn, car and bike not confirmed). The 26.14 form has no metres left, so it gets no map.
+- `TurnNotifications` runs in `NotificationAccess`, without `WatchService`, which needs a pairing. It must not use
+  `CATEGORY_NAVIGATION`: debug builds read their own notifications of that kind as Maps' (`navigators`), in a circle.
 - `scripts/e2e-android` decrypts what the phone says and checks its order, because the watch gives nothing back for a
   map.
 - In tests use 127.0.0.1: Android's default loopback address is IPv6.

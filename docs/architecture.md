@@ -169,6 +169,18 @@ the server with the streets learns the area.
 The alternatives were reading the screen (the accessibility service sees everything the user does) and comparing the
 picture of the arrow, which changes with every new design.
 
+### A watch without CMF Lab gets notifications
+
+A watch with the manufacturer's firmware cannot run CMF Lab, but it shows the phone's notifications, which the
+manufacturer's app passes on. Maps' own is of little use there: it is permanent and changes every few seconds.
+`TurnAlerts` in `core` picks out what matters: a turn is told when it becomes the next one and again 40, 120 or 400 m
+before it, on foot, by bicycle or by car. `TurnNotifications` posts that in the words of Maps, silently, because Maps
+speaks on the phone. Each one is new and not a change of the last, and takes its place.
+
+This part belongs to `NotificationAccess`, which Android itself keeps running, and not to `WatchService`: it needs no
+pairing and no connection. It is off until the user turns it on. Whether a watch shows it, and how late, is up to the
+manufacturer's app.
+
 ### The map is made of lines
 
 An image of the screen has 434 KB, about 3,500 messages, and would need a new one at every step. A map for the watch is

@@ -19,7 +19,7 @@ never met a real watch.
 | `scripts/` | Simulator launcher, protocol in Python, a stand-in for the phone, the generator of letters and symbols | Working |
 | `tests/` | End-to-end tests: the real watch app against the stand-in | Working |
 | `phone/core/` | The phone's side in Kotlin, without Android: encrypted session, the firmware's channel protocol, routes and map drawing | Tested |
-| `phone/app/` | Android companion: pairing, background service, music, WhatsApp messages, navigation, Bluetooth | Tested in the emulator, except Bluetooth |
+| `phone/app/` | Android companion: pairing, background service, music, WhatsApp messages, navigation, turns of Google Maps as notifications, Bluetooth | Tested in the emulator, except Bluetooth |
 
 [docs/architecture.md](docs/architecture.md) explains how the parts fit together and why.
 
@@ -45,6 +45,10 @@ adb install -r phone/app/build/outputs/apk/debug/app-debug.apk    # built as des
 adb reverse tcp:7070 tcp:7070                                     # again after the cable was unplugged
 scripts/sim cmflab --tcp 7070
 ```
+
+A watch with the manufacturer's firmware can show the turns of Google Maps too, as notifications: turn on "Turns as
+notifications" in the companion, and let the watch's own app pass on the notifications of CMF Lab. That needs no
+pairing with CMF Lab. "Send an example" shows whether they arrive.
 
 ## Develop
 
