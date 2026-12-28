@@ -73,6 +73,28 @@ class WatchSessionTest {
     }
 
     @Test
+    fun `a ping also brings what nobody reported`() {
+        val watch = open()
+        watch.hear(session.receive(watch.say(SYNC)))
+        fun ping() = watch.hear(session.receive(watch.say(Message.Ping)))
+        assertEquals(listOf(Message.Pong), ping())
+        music.player = music.player.copy(volume = 20)
+        assertEquals(listOf(music.player), ping())
+        assertEquals(listOf(Message.Pong), ping())
+        // 1.25 times as fast, which is told as 1.3
+        music.player = music.player.copy(speed = 13)
+        watch.hear(session.changed())
+        var told = music.player.position to now
+        for (second in 10..600 step 10) {
+            now = second * 1000L
+            music.player = music.player.copy(position = 30 + second * 5 / 4)
+            if (ping() != listOf(Message.Pong)) told = music.player.position to now
+            val seen = told.first + (now - told.second) * 13 / 10_000
+            assertTrue(seen - music.player.position in -2..2, "after $second s")
+        }
+    }
+
+    @Test
     fun `what a command changes is told after its answer and only once`() {
         val watch = open()
         watch.hear(session.receive(watch.say(SYNC)))

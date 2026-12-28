@@ -13,7 +13,6 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.drawable.Icon
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -30,8 +29,7 @@ class MessagesTest : WatchTest() {
         }
     }
 
-    @After
-    fun clean() {
+    override fun clean() {
         notifications.cancelAll()
         context.unregisterReceiver(messenger)
     }

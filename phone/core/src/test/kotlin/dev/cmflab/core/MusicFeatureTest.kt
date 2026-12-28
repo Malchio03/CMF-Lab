@@ -16,9 +16,8 @@ class MusicFeatureTest {
             ran += control
         }
 
-        override fun setVolume(level: Int) {
-            ran += level
-        }
+        var isLoudEnough = false
+        override fun setVolume(level: Int) = !isLoudEnough.also { ran += level }
     }
 
     private val players = mutableListOf<FakePlayer>()
@@ -68,5 +67,7 @@ class MusicFeatureTest {
         players += FakePlayer(METROLIST, Playback.PAUSED, "song")
         assertEquals(AckResult.DONE, feature.run(VolumeAction(METROLIST, 55)))
         assertEquals(listOf<Any>(55), players.single().ran)
+        players.single().isLoudEnough = true
+        assertEquals(AckResult.FAILED, feature.run(VolumeAction(METROLIST, 60)), "the phone protects the user's hearing")
     }
 }

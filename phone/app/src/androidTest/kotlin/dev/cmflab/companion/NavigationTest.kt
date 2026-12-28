@@ -13,7 +13,6 @@ import dev.cmflab.core.Destination
 import dev.cmflab.core.Place
 import dev.cmflab.core.Progress
 import dev.cmflab.core.Travel
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -32,8 +31,7 @@ class NavigationTest : WatchTest() {
     private val server = ServerSocket(0, 5, InetAddress.getByName("127.0.0.1"))
     private var activity: Activity? = null
 
-    @After
-    fun clean() {
+    override fun clean() {
         MapServer.entries.forEach { store.setServer(it, "") }
         server.close()
         locations.removeTestProvider(PROVIDER)

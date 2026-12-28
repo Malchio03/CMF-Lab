@@ -67,11 +67,17 @@ class WatchSession(
      * reports many changes that nobody sees, such as the position in a track that just plays: those cost no radio time.
      */
     fun changed(): List<ByteArray> {
-        if (shown == NOTHING || answering) return emptyList()
+        if (answering) return emptyList()
+        return seal(news())
+    }
+
+    /** What the watch shows, if that is not what it should show by now. */
+    private fun news(): List<Message> {
+        if (shown == NOTHING) return emptyList()
         val now = present()
         val elapsed = clock() - toldAt
         val known = now.size == told.size && told.zip(now).all { (before, after) -> after.isExpected(before, elapsed) }
-        return if (known) emptyList() else seal(tell(now))
+        return if (known) emptyList() else tell(now)
     }
 
     /** The Bluetooth link dropped. A command still queued on the watch must not run when it comes back. */
@@ -91,7 +97,8 @@ class WatchSession(
     }
 
     private fun answer(message: Message): List<Message> = when (message) {
-        Message.Ping -> listOf(Message.Pong)
+        // also finds what Android did not report, and a position that drifts because the speed is rounded
+        Message.Ping -> news().ifEmpty { listOf(Message.Pong) }
         is Message.Sync -> {
             shown = message
             tell(present())

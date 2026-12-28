@@ -2,6 +2,8 @@ package dev.cmflab.companion
 
 import android.content.Context
 import android.database.ContentObserver
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.VolumeProvider
@@ -36,6 +38,12 @@ class MediaSessions(
     private val volumes = object : ContentObserver(handler) {
         override fun onChange(selfChange: Boolean) = this@MediaSessions.onChange()
     }
+
+    /** Each output has its own volume. */
+    private val outputs = object : AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>?) = onChange()
+        override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>?) = onChange()
+    }
     private val listener = MediaSessionManager.OnActiveSessionsChangedListener { follow(it.orEmpty()) }
 
     val players: List<MediaPlayer> get() = followed.values.toList()
@@ -44,6 +52,7 @@ class MediaSessions(
     fun start() {
         val access = NotificationAccess.component(context)
         context.contentResolver.registerContentObserver(Settings.System.CONTENT_URI, true, volumes)
+        audio.registerAudioDeviceCallback(outputs, handler)
         try {
             manager.addOnActiveSessionsChangedListener(listener, access, handler)
             follow(manager.getActiveSessions(access))
@@ -54,6 +63,7 @@ class MediaSessions(
 
     fun stop() {
         context.contentResolver.unregisterContentObserver(volumes)
+        audio.unregisterAudioDeviceCallback(outputs)
         manager.removeOnActiveSessionsChangedListener(listener)
         follow(emptyList())
     }
@@ -103,7 +113,7 @@ class MediaSessions(
             }
 
         /** Of the loudspeaker or headphones that the player uses, unless it plays on another device. */
-        private val remote get() = controller.playbackInfo?.takeIf { it.playbackType == MediaController.PlaybackInfo.PLAYBACK_TYPE_REMOTE }
+        private val remote get() = controller.playbackInfo.takeIf { it.playbackType == MediaController.PlaybackInfo.PLAYBACK_TYPE_REMOTE }
 
         private val volume: Int?
             get() {
@@ -113,13 +123,17 @@ class MediaSessions(
                 return if (fixed || max <= 0) null else Volume(max).percent(step)
             }
 
-        override fun setVolume(level: Int) {
+        override fun setVolume(level: Int): Boolean {
             val remote = remote
-            if (remote == null) {
-                audio.setStreamVolume(MUSIC, Volume(audio.getStreamMaxVolume(MUSIC)).step(level, audio.getStreamVolume(MUSIC)), 0)
-            } else {
+            if (remote != null) {
                 controller.setVolumeTo(Volume(remote.maxVolume).step(level, remote.currentVolume), 0)
+                return true // what the other device makes of it comes later
             }
+            val before = audio.getStreamVolume(MUSIC)
+            val wanted = Volume(audio.getStreamMaxVolume(MUSIC)).step(level, before)
+            audio.setStreamVolume(MUSIC, wanted, 0)
+            // Android refuses without a word what could harm the user's hearing
+            return wanted == before || audio.getStreamVolume(MUSIC) != before
         }
 
         override fun supports(control: Control): Boolean {

@@ -6,7 +6,6 @@ import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.cmflab.core.PlayerId
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -24,8 +23,7 @@ class MusicTest : WatchTest() {
     private val volumeBefore by lazy { audio.getStreamVolume(AudioManager.STREAM_MUSIC) }
     private lateinit var session: MediaSession
 
-    @After
-    fun release() {
+    override fun clean() {
         session.release()
         audio.setStreamVolume(AudioManager.STREAM_MUSIC, volumeBefore, 0)
         store.setPlayer(PlayerId.SPOTIFY, "")

@@ -155,7 +155,8 @@ The watch names the player in every command, because the user looks at one playe
 is heard. The volume is a level and not a step, so an outdated screen cannot make it louder than what the user chose.
 
 The watch moves the position on by itself, with `speed`. The phone therefore sends nothing while a track just plays, and
-a new PLAYER when the position jumps.
+a new PLAYER when the position jumps. `speed` is rounded, so at 1.25 the watch slowly gets ahead; the answer to the next
+PING corrects it.
 
 ### Map
 
@@ -172,6 +173,9 @@ A receiver drops a message it cannot decode. Lengths are exact: missing or extra
 SYNC names what the watch shows. The phone answers with the present state of that topic and then sends its changes,
 until the next SYNC. Nothing is sent for screens that nobody is looking at. Topic `none` has no state: the answer is
 PONG.
+
+The answer to PING is PONG, or the present state if it is not what the watch shows. A change that the phone's system does
+not report reaches the watch this way, after ten quiet seconds at the latest.
 
 ## Delivery rules
 
