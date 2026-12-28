@@ -51,6 +51,17 @@ class SessionTest(unittest.TestCase):
         watch.finish()
         self.assertEqual(phone.sent, [("Zoë", "Sì arrivo")])
 
+    def test_emoji_can_be_sent(self):
+        thumbs, heart = "t 359 234 40; wait 90", "t 233 291 40; wait 90"    # keys of the page of emoji
+        page = "; ".join([tap("page")] * 3)
+        script = PAIR + (f"{tap('messages')}; wait 600; {tap('row 1')}; wait 600; {tap('write')}; wait 300; {written('ok')}; wait 1000; {tap('space')}; {page}; {thumbs}; {heart}; "
+                         f"shot keys; {tap('send')}; wait 600; shot sent; {tap('quick')}; wait 300; shot replies; {tap('hands')}; wait 600; shot thanks; b; wait 300")
+        watch = self.watch(script, fresh=True)
+        phone = new_phone(self.folder)
+        Peer(watch.port, phone)
+        watch.finish()
+        self.assertEqual(phone.sent, [("Zoë", "Ok 👍❤"), ("Zoë", "🙏")])
+
     def test_the_crown_turns_the_pages(self):
         script = PAIR + (f"{tap('messages')}; wait 600; shot first; c 1; wait 600; shot second; {tap('row 2')}; wait 600; shot emoji; b; wait 600; {tap('row 1')}; wait 600; shot newest; "
                          f"c -2; wait 600; shot oldest; {tap('quick')}; wait 600; {tap('row 1')}; wait 600; shot sent; b; wait 600; shot back")

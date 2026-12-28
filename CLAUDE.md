@@ -51,8 +51,8 @@ Read `README.md`, `docs/architecture.md` and `protocol/README.md` first. This fi
 - The stack on the watch is 8 KiB and nothing guards it. The app's state is a static for that reason (with it on
   the stack the deepest chain of calls took 7.2 KB, now 4.2). `scripts/check-stack` measures that chain and
   fails above 5 KiB; what the loader's own functions need is not known.
-- The image is at its limit: 580 bytes are left (2026-12-28). `opt-level = "z"` and the shared rows of the letters are
-  already used. If something has to go: the emoji take 5 KB, the letters outside Latin-1 in the small font about 5 KB.
+- The image is at its limit: 440 bytes are left (2026-12-28). `opt-level = "z"` and the shared rows of the letters are
+  already used. If something has to go: the emoji take 6 KB, the letters outside Latin-1 in the small font about 5 KB.
 - `BleTransport` was compiled and linted, never executed: the emulator talks to the simulator through
   `SimulatorTransport` (debug builds only, watch address `sim:10.0.2.2:port`). On a phone the same class works through
   `adb reverse`, and the debug build lists that simulator among the watches.

@@ -62,11 +62,11 @@ class MessagesTest : WatchTest() {
         post(2, "Ada", "Hai le chiavi?", "$OWN Sì") // Android then puts "Me" in the title
         allowNotificationAccess()
         WatchService.startIfWanted(context)
-        waitUntil("two replies") { replies.size >= 2 }
+        waitUntil("three replies") { replies.size >= 3 }
         Thread.sleep(500) // a doubled reply would arrive now
-        assertEquals(listOf("Zoë: Più tardi", "Zoë: Ok"), replies.toList())
+        assertEquals(listOf("Zoë: Più tardi", "Zoë: Ok", "Zoë: ❤\uFE0F"), replies.toList())
         waitUntil("the saved chats") {
-            ChatFile(context, store).read().any { it.name == "Zoë B." && it.messages.map(ChatMessage::text).takeLast(2) == listOf("› Più tardi", "› Ok") }
+            ChatFile(context, store).read().any { it.name == "Zoë B." && it.messages.map(ChatMessage::text).takeLast(3) == listOf("› Più tardi", "› Ok", "› ❤\uFE0F") }
         }
     }
 

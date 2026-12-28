@@ -192,7 +192,11 @@ impl Chats {
 
     /// The reply for the open chat, as the user reads it.
     pub fn reply(&self, index: usize) -> Option<Action> {
-        self.replies().get(index).map(|text| Action::Reply { chat: self.open.chat, text: Text::of(text.as_str()) })
+        let text = match index.checked_sub(REPLIES_MAX) {
+            Some(emoji) => EMOJI.get(emoji)?,
+            None => self.replies().get(index)?.as_str(),
+        };
+        Some(Action::Reply { chat: self.open.chat, text: Text::of(text) })
     }
 
     fn lines(&self) -> &[Line] {
@@ -221,9 +225,14 @@ impl Chats {
         self.lines().iter().enumerate().find(|(row, _)| row_area(*row).contains(x, y)).map(|(_, line)| line.chat)
     }
 
-    /// The reply under a finger.
+    /// The reply under a finger. The emoji come after the places of all texts.
     pub fn reply_at(&self, x: i32, y: i32) -> Option<usize> {
-        (0..self.reply_count).find(|row| row_area(*row).contains(x, y))
+        self.answers().map(|(index, _)| index).find(|index| answer_area(*index).contains(x, y))
+    }
+
+    fn answers(&self) -> impl Iterator<Item = (usize, &str)> {
+        let texts = self.replies().iter().map(Text::as_str).enumerate();
+        texts.chain((REPLIES_MAX..).zip(EMOJI))
     }
 }
 
@@ -240,6 +249,16 @@ const BOTH: [(Way, Area); 2] = [
     (Way::Quick, Area { x: C - 74, y: WAY_Y, w: 138, h: 50 }),
     (Way::Write, Area { x: C + 74, y: WAY_Y, w: 138, h: 50 }),
 ];
+
+/// One tap sends them. The texts above them are the user's own, from the phone.
+const EMOJI: [&str; 4] = ["👍", "❤", "😂", "🙏"];
+
+fn answer_area(index: usize) -> Area {
+    match index.checked_sub(REPLIES_MAX) {
+        Some(emoji) => Area { x: C - 81 + 54 * emoji as i32, y: 412, w: 50, h: 46 },
+        None => row_area(index),
+    }
+}
 
 /// The rows of the list and of the replies.
 fn row_area(row: usize) -> Area {
@@ -331,9 +350,9 @@ fn in_words(notice: Notice) -> (&'static str, Rgb) {
 pub fn draw_replies(s: &mut impl Surface, link: &Link, chats: &Chats, pressed: Option<usize>) {
     clear(s);
     header(s, link.status(), chats.name());
-    for (row, text) in chats.replies().iter().enumerate() {
-        let look = if link.status() == Status::Ready { Look::Plain } else { Look::Off };
-        row_area(row).pill(s, text.as_str(), look, pressed == Some(row));
+    let look = if link.status() == Status::Ready { Look::Plain } else { Look::Off };
+    for (index, text) in chats.answers() {
+        answer_area(index).pill(s, text, look, pressed == Some(index));
     }
 }
 
@@ -381,6 +400,17 @@ pub(crate) mod tests {
         assert_on_the_panel(|s| draw_chat(s, &link, &chats, None));
         chats.open(11);
         assert!(!chats.read_only, "not known yet");
+    }
+
+    #[test]
+    fn an_emoji_is_an_answer_too() {
+        let mut chats = full();
+        chats.take(&Message::Replies(Replies::new(&["Sì"])));
+        let sent = |x, y| chats.reply(chats.reply_at(x, y)?);
+        assert_eq!(sent(C, 114), Some(Action::Reply { chat: 10, text: Text::of("Sì") }));
+        assert_eq!(sent(C, 192), None, "no such text");
+        assert_eq!(sent(C - 81, 412), Some(Action::Reply { chat: 10, text: Text::of("👍") }));
+        assert_eq!(sent(C + 81, 412), Some(Action::Reply { chat: 10, text: Text::of("🙏") }));
     }
 
     #[test]

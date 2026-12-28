@@ -70,6 +70,13 @@ class MessagesFeatureTest {
     }
 
     @Test
+    fun `old signs are sent as coloured emoji`() {
+        chats += FakeChat("Ada", "one")
+        for (text in listOf("Ok 👍❤", "❤\uFE0F ☀!", "✌\uD83C\uDFFD ✌")) feature.run(ReplyAction(number("Ada"), text))
+        assertEquals(listOf("Ok 👍❤\uFE0F", "❤\uFE0F ☀\uFE0F!", "✌\uD83C\uDFFD ✌\uFE0F"), chats.single().sent)
+    }
+
+    @Test
     fun `the newest messages are on the first page, the older ones follow`() {
         chats += FakeChat("Ada", "x".repeat(150), "second", "third")
         assertEquals(listOf("second\nthird", "x".repeat(150)), pages("Ada"))

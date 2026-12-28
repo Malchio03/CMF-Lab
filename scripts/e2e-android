@@ -30,7 +30,7 @@ SCENARIOS = {
         ["player", "ack"],
     ),
     "MessagesTest": (
-        f"{PAIR}; {tap('messages')}; wait 1500; shot list; {tap('row 2')}; wait 1500; shot chat; {tap('quick')}; wait 400; shot replies; {tap('row 3')}; wait 1500; shot sent; {tap('write')}; wait 400; {written('ok')}; wait 1000; {tap('send')}; wait 1500; shot typed",
+        f"{PAIR}; {tap('messages')}; wait 1500; shot list; {tap('row 2')}; wait 1500; shot chat; {tap('quick')}; wait 400; shot replies; {tap('row 3')}; wait 1500; shot sent; {tap('write')}; wait 400; {written('ok')}; wait 1000; {tap('send')}; wait 1500; shot typed; {tap('quick')}; wait 400; {tap('heart')}; wait 1500; shot heart",
         ["chat", "chat text", "replies", "ack"],
     ),
     "NavigationTest": (

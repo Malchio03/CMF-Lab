@@ -129,7 +129,9 @@ messages is off until the user turns it on, because the access to notifications 
 There are thousands of emoji, and the watch has room for about fifty: the common ones, in one colour, as letters of the
 small font. The others are shown as a box, because a wrong face would say something else; for the same reason those that
 lose their meaning at 18 pixels were left out. The room came from the smallest build (`opt-level = "z"`) and from
-letters that share their rows. Sending pictures from the phone would show all of them, but each would take a message of
+letters that share their rows. The keypad has a page of them, five on a key, and the quick replies end with four that one
+tap sends; both use the same pictures. The phone adds U+FE0F to ❤, ✌ and ☀, which some apps would show in black and
+white. Sending pictures from the phone would show all of them, but each would take a message of
 its own, and four messages are all that the watch can queue.
 
 ### The map is made of lines

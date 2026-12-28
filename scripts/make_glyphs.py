@@ -72,12 +72,24 @@ def emoji(character):
 
 def shared(pieces):
     """One array with all of them in it, and where each begins."""
-    data = b""
-    for piece in sorted(set(pieces), key=len, reverse=True):
-        if piece in data:
-            continue
-        overlap = next(n for n in range(min(len(piece), len(data)), -1, -1) if data.endswith(piece[:n]))
-        data += piece[overlap:]
+    chains = []
+    for piece in sorted(set(pieces), key=lambda piece: (-len(piece), piece)):
+        if not any(piece in longer for longer in chains):
+            chains.append(piece)
+    # joins the two that overlap most, again and again; the shortest array of all would take far too long to find
+    for overlap in range(max(map(len, chains)), 0, -1):
+        starts = {}
+        for i, chain in enumerate(chains):
+            if len(chain) > overlap:
+                starts.setdefault(chain[:overlap], []).append(i)
+        for i in range(len(chains)):
+            while chains[i]:
+                following = next((j for j in starts.get(chains[i][-overlap:], []) if j != i and chains[j]), None)
+                if following is None:
+                    break
+                chains[i] += chains[following][overlap:]
+                chains[following] = b""
+    data = b"".join(chains)
     return data, [data.index(piece) for piece in pieces]
 
 

@@ -24,6 +24,7 @@ enum Page {
     Letters,
     Marks,
     Digits,
+    Emoji,
 }
 
 /// What a key says, and what it types one after the other.
@@ -54,6 +55,22 @@ const DIGITS: [Face; 10] = [
     ("9", "9"),
     ("0 :", "0:."),
 ];
+/// A key shows all that it types. Each of them has a picture in the small font.
+const EMOJI: [Face; 9] = [
+    same("😂🤣😄😅😆"),
+    same("😊😍🥰😘🙂"),
+    same("😉😎😋😜😏"),
+    same("😢😭🥺😔😱"),
+    same("😡🙄😳🤔😴"),
+    same("👍👎👏🙏💪"),
+    same("👌✌👋🤞🫶"),
+    same("❤🔥✨🎉🎂"),
+    same("🤗🤦🤷👀💋"),
+];
+
+const fn same(characters: &'static str) -> Face {
+    (characters, characters)
+}
 
 impl Page {
     fn faces(self) -> &'static [Face] {
@@ -61,6 +78,7 @@ impl Page {
             Page::Letters => &LETTERS,
             Page::Marks => &MARKS,
             Page::Digits => &DIGITS,
+            Page::Emoji => &EMOJI,
         }
     }
 
@@ -69,7 +87,8 @@ impl Page {
         match self {
             Page::Letters => (Page::Marks, "?123"),
             Page::Marks => (Page::Digits, "123"),
-            Page::Digits => (Page::Letters, "ABC"),
+            Page::Digits => (Page::Emoji, "😊"),
+            Page::Emoji => (Page::Letters, "ABC"),
         }
     }
 }
@@ -338,8 +357,22 @@ mod tests {
         // 18:30 needs no other page
         write(&mut draft, &[(Key::Page, 2), (k(0), 1), (k(7), 1), (k(9), 2), (k(2), 1), (k(9), 1)], &mut now);
         assert_eq!(draft.text(), "18:30");
-        write(&mut draft, &[(Key::Page, 2), (k(3), 3)], &mut now);
+        write(&mut draft, &[(Key::Page, 3), (k(3), 3)], &mut now);
         assert_eq!(draft.text(), "18:30!!!", "a key with one mark repeats it");
+    }
+
+    #[test]
+    fn emoji_are_chosen_like_letters_and_have_a_picture() {
+        let (mut draft, mut now) = (Draft::new(7), 0);
+        write(&mut draft, &[(Key::Page, 3), (k(5), 1), (k(5), 4), (k(7), 1)], &mut now);
+        assert_eq!(draft.text(), "👍🙏❤");
+        assert_eq!(draft.page, Page::Emoji, "often more than one is wanted");
+        write(&mut draft, &[(Key::Delete, 1), (Key::Page, 1), (k(0), 1)], &mut now);
+        assert_eq!(draft.text(), "👍🙏a");
+        for character in EMOJI.iter().flat_map(|(_, all)| all.chars()) {
+            assert_ne!(BODY.glyph(character).unwrap().code, '□' as u16, "{character}");
+        }
+        assert!(EMOJI.iter().all(|(label, _)| BODY.width(label) <= area(k(0)).w));
     }
 
     #[test]
@@ -381,7 +414,7 @@ mod tests {
     #[test]
     fn every_page_stays_on_the_round_panel() {
         let wide = "W".repeat(REPLY_MAX);
-        for page in [Page::Letters, Page::Marks, Page::Digits] {
+        for page in [Page::Letters, Page::Marks, Page::Digits, Page::Emoji] {
             for key in (0..10).map(k).chain([Key::Page, Key::Space, Key::Delete, Key::Send]) {
                 let mut draft = Draft::new(7);
                 draft.page = page;
@@ -398,6 +431,7 @@ mod tests {
         let mut count = cmf_wp2_ui::Count::default();
         let mut draft = Draft::new(7);
         draft.text = Text::of("Arrivo tra cinque minuti");
+        draft.page = Page::Emoji; // the page with most to draw
         draw(&mut count, Status::Ready, "Luca", Some("Ci vediamo alle 18?"), &draft, None);
         // the SDK's guide: about 1.8 us a rectangle; a key must answer at once
         assert!(count.rects * 18 / 10 < 20_000, "{} rectangles", count.rects);

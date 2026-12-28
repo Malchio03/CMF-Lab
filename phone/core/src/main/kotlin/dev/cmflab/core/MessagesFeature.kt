@@ -33,7 +33,7 @@ class MessagesFeature(private val replies: () -> List<String>, random: Random = 
     override fun run(action: Action): AckResult? {
         if (action !is ReplyAction) return null
         val (_, chat) = numbered().find { it.first == action.chat } ?: return AckResult.NO_TARGET
-        return if (chat.canReply) chat.reply(action.text) else AckResult.UNSUPPORTED
+        return if (chat.canReply) chat.reply(action.text.withColouredEmoji()) else AckResult.UNSUPPORTED
     }
 
     private fun list(page: Int): List<Message> {
@@ -68,6 +68,9 @@ class MessagesFeature(private val replies: () -> List<String>, random: Random = 
         } while (next in numbers.values)
         return next
     }
+
+    /** These are old signs that a messenger may show in black and white, unless U+FE0F or a skin colour follows. */
+    private fun String.withColouredEmoji() = replace(Regex("[❤✌☀](?![\\uFE0F\\x{1F3FB}-\\x{1F3FF}])"), "$0\uFE0F")
 
     private fun String.oneLine() = trim().replace(Regex("\\s+"), " ")
 }

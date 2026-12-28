@@ -81,7 +81,7 @@ const ELLIPSIS: char = '…';
 
 impl Font {
     /// None for what takes no room, such as the joiners, skins and hair inside an emoji. Unknown characters become a box: a "?" would say something else.
-    fn glyph(&self, character: char) -> Option<&'static Glyph> {
+    pub(crate) fn glyph(&self, character: char) -> Option<&'static Glyph> {
         let find = |c: char| {
             // see EMOJI in scripts/make_glyphs.py
             let code = match u32::from(c) {
