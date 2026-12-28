@@ -58,13 +58,14 @@ class BleTransport(
     }
 
     override fun start() {
-        // only the system can send this one, so the receiver needs no flag against other apps
-        context.registerReceiver(bluetoothSwitched, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED), null, handler)
+        // Not with the service's own context: stop() runs after onDestroy, when Android has already removed the receivers
+        // of the service. Only the system can send this one, so it needs no flag against other apps.
+        context.applicationContext.registerReceiver(bluetoothSwitched, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED), null, handler)
         connect()
     }
 
     override fun stop() {
-        context.unregisterReceiver(bluetoothSwitched)
+        context.applicationContext.unregisterReceiver(bluetoothSwitched)
         close()
     }
 

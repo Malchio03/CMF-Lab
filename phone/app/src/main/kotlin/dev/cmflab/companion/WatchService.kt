@@ -220,6 +220,7 @@ class WatchService : Service(), Transport.Listener, NotificationAccess.Observer 
         mainExecutor.execute {
             if (thread == null || status.value == now) return@execute
             status.value = now
+            Log.i(TAG, "connection: $now")
             getSystemService(NotificationManager::class.java).notify(NOTIFICATION, notification(now))
         }
     }
