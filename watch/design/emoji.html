@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<!-- The sheet that emoji.png shows: ten in a row, each in 100 x 100 px. scripts/make_glyphs.py cuts them out.
+     To make it again, put NotoColorEmoji.ttf (Android Studio has it) next to this file as noto.ttf, and take a picture
+     of 1000 x 600 px in Chrome:
+     chrome --headless --allow-file-access-from-files --window-size=1000,600 --screenshot=emoji.png emoji.html -->
+<meta charset="utf-8">
+<style>
+@font-face { font-family: Noto; src: url(noto.ttf) }
+* { margin: 0 }
+body { background: #000; width: 1000px }
+div { float: left; width: 100px; height: 100px; text-align: center; font: 76px/100px Noto }
+</style>
+<body><script>
+for (const emoji of "😂🤣😊😍🥰😘😄😅😆😉😎🙂😋😜🤔🙄😏😴😢😭😱😡😳🥺😔😇🤗🤦🤷👍👎👏🙏💪👌✌👋🤞🫶👀🔥✨🎉💯✅❌⭐🎂💋🌹☀") document.body.append(Object.assign(document.createElement("div"), {textContent: emoji}))
+</script></body>

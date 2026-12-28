@@ -52,7 +52,7 @@ class SessionTest(unittest.TestCase):
         self.assertEqual(phone.sent, [("Zoë", "Sì arrivo")])
 
     def test_the_crown_turns_the_pages(self):
-        script = PAIR + (f"{tap('messages')}; wait 600; shot first; c 1; wait 600; shot second; {tap('row 1')}; wait 600; shot newest; "
+        script = PAIR + (f"{tap('messages')}; wait 600; shot first; c 1; wait 600; shot second; {tap('row 2')}; wait 600; shot emoji; b; wait 600; {tap('row 1')}; wait 600; shot newest; "
                          f"c -2; wait 600; shot oldest; {tap('quick')}; wait 600; {tap('row 1')}; wait 600; shot sent; b; wait 600; shot back")
         watch = self.watch(script, fresh=True)
         phone = new_phone(self.folder)

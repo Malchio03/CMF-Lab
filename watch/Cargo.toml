@@ -19,7 +19,7 @@ panic = "abort"
 
 [profile.release]
 panic = "abort"
-opt-level = "s"
+opt-level = "z" # 2 KB smaller than "s"
 lto = true
 codegen-units = 1
 

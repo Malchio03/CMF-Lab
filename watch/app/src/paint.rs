@@ -80,10 +80,15 @@ fn draw_rows(
 const ELLIPSIS: char = '…';
 
 impl Font {
-    /// None for what takes no room, such as the joiners inside an emoji. Unknown characters become a box: a "?" would say something else.
+    /// None for what takes no room, such as the joiners, skins and hair inside an emoji. Unknown characters become a box: a "?" would say something else.
     fn glyph(&self, character: char) -> Option<&'static Glyph> {
         let find = |c: char| {
-            let code = u16::try_from(u32::from(c)).ok()?;
+            // see EMOJI in scripts/make_glyphs.py
+            let code = match u32::from(c) {
+                code @ 0..0xF000 => code as u16,
+                code @ 0x1F000..0x20000 => (code - 0x10000) as u16,
+                _ => return None,
+            };
             self.glyphs.binary_search_by_key(&code, |glyph| glyph.code).ok()
         };
         match character {
@@ -91,12 +96,17 @@ impl Font {
             | '\u{202A}'..='\u{202E}'
             | '\u{2060}'..='\u{2069}'
             | '\u{20E3}'
+            | '♀'
+            | '♂'
             | '\u{FE0E}'
             | '\u{FE0F}'
-            | '\u{1F3FB}'..='\u{1F3FF}' => return None,
+            | '\u{1F3FB}'..='\u{1F3FF}'
+            | '\u{1F9B0}'..='\u{1F9B3}' => return None,
             '\u{A0}' | '\n' | '\t' | '\u{202F}' => find(' '),
             '‘' => find('’'),
-            '❤' | '🧡' | '💛' | '💚' | '💙' | '💜' | '🖤' | '🤍' | '🤎' => find('♥'),
+            '❤' | '❣' | '🧡' | '💛' | '💚' | '💙' | '💜' | '🖤' | '🤍' | '🤎' => find('♥'),
+            '💓'..='💟' | '🩵'..='🩷' => find('♥'),
+            '😀' | '😃' | '😁' => find('😄'),
             _ => find(character),
         }
         .or_else(|| find('□'))
@@ -249,8 +259,13 @@ mod tests {
 
     #[test]
     fn an_emoji_is_one_character_and_never_a_question() {
-        assert_eq!(BODY.width("👍🏽"), BODY.width("□"));
-        assert_ne!(BODY.width("👍"), BODY.width("?"));
+        let shown = |text: &str| text.chars().filter_map(|c| BODY.glyph(c)).map(|glyph| glyph.code).collect::<Vec<_>>();
+        assert_eq!(shown("👍🏽"), [0xF44D]);
+        assert_eq!(shown("🤷🏻‍♀️"), shown("🤷"));
+        assert_eq!(shown("😀💕"), shown("😄♥"));
+        assert_eq!(shown("✅"), [0x2705]);
+        // not on the watch, and a private character that has the place of 👍 in the table
+        assert_eq!(shown("🍰\u{F44D}"), shown("□□"));
         assert_eq!(BODY.width("5️⃣"), BODY.width("5"));
         assert_eq!(BODY.width("❤️"), BODY.width("♥"));
         assert_eq!(BODY.width("\u{2068}Ada\u{2069}"), BODY.width("Ada"), "marks of direction are not there to be seen");

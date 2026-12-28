@@ -122,12 +122,18 @@ pub type Label = Text<32>;
 
 /// Adds a number to a text.
 pub fn number(text: &mut Label, value: u32) {
-    if value >= 10 {
-        number(text, value / 10);
+    // from the front, and with a loop: how deep a function calls itself would count against the small stack
+    let mut unit = 1;
+    while value / unit >= 10 {
+        unit *= 10;
     }
-    let digit = [b'0' + (value % 10) as u8];
-    text.push(core::str::from_utf8(&digit).unwrap_or_default());
+    while unit > 0 {
+        text.push(DIGITS[(value / unit % 10) as usize]);
+        unit /= 10;
+    }
 }
+
+const DIGITS: [&str; 10] = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
 
 pub fn two_digits(text: &mut Label, value: u32) {
     if value < 10 {
@@ -152,6 +158,15 @@ pub(crate) mod tests {
                 let outside = (x - C).pow(2) + (y - C).pow(2) > C * C;
                 assert!(!outside || screen.at(x, y) == BACKGROUND.rgb565(), "pixel at {x}, {y} is cut off");
             }
+        }
+    }
+
+    #[test]
+    fn numbers_are_written_in_full() {
+        for value in [0, 7, 10, 99, 100, 1005, u32::MAX] {
+            let mut text = Label::new();
+            number(&mut text, value);
+            assert_eq!(text.as_str(), value.to_string());
         }
     }
 

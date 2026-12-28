@@ -5,16 +5,20 @@
 
 Needs Pillow. The JetBrains Runtime that builds the companion has the fonts in lib/fonts. Every pixel has one of four
 strengths, so edges look smooth. A row that repeats is stored once: letters are full of upright strokes, and one tall
-rectangle is also quicker to draw than many flat ones.
+rectangle is also quicker to draw than many flat ones. Letters share their rows: those of "À" end with those of "A".
 """
 
 import math
 import pathlib
 import sys
 
-from PIL import Image, ImageChops, ImageDraw, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageOps
 
 DESIGN = pathlib.Path(__file__).parent.parent / "watch/design/symbols.webp"
+# Noto Color Emoji, drawn by watch/design/emoji.html
+EMOJI_SHEET = pathlib.Path(__file__).parent.parent / "watch/design/emoji.png"
+EMOJI = "😂🤣😊😍🥰😘😄😅😆😉😎🙂😋😜🤔🙄😏😴😢😭😱😡😳🥺😔😇🤗🤦🤷👍👎👏🙏💪👌✌👋🤞🫶👀🔥✨🎉💯✅❌⭐🎂💋🌹☀"
+EMOJI_SIZE = 18
 TARGET = pathlib.Path(__file__).parent.parent / "watch/app/src/glyphs.rs"
 ASCII = [chr(c) for c in range(0x20, 0x7F)]
 LATIN = [chr(c) for c in range(0xC0, 0x100) if c not in (0xD7, 0xF7)]
@@ -45,10 +49,42 @@ def trimmed(image):
     return (image.crop(box), box) if box else (Image.new("L", (0, 0)), (0, 0, 0, 0))
 
 
+def emoji(character):
+    """In one colour: what is bright stays bright."""
+    column, row = EMOJI.index(character) % 10, EMOJI.index(character) // 10
+    cell = Image.open(EMOJI_SHEET).convert("RGB").crop((100 * column, 100 * row, 100 * column + 100, 100 * row + 100))
+    grey = cell.convert("L")
+    box = grey.point(lambda v: 255 if v > 20 else 0).getbbox()
+    red, green, blue = cell.split()
+    if character == "✅":    # white on green, which is nearly as bright
+        image = red
+    else:    # red is dark to the eye, but a rose is not a shadow
+        image = Image.blend(grey, ImageChops.lighter(ImageChops.lighter(red, green), blue), 0.35)
+    image = image.crop(box)
+    values = sorted(v for v in image.getdata() if v > 25)
+    dark, bright = values[len(values) * 3 // 100], values[len(values) * 3 // 4]
+    if character == "✅":
+        dark, bright = 0, 255
+    image = image.point(lambda v: 0 if v < 12 else max(0, min(255, 50 + (v - dark) * 205 // (bright - dark))))
+    scale = EMOJI_SIZE / max(image.size)
+    return image.resize((round(image.width * scale), round(image.height * scale)), Image.Resampling.LANCZOS)
+
+
+def shared(pieces):
+    """One array with all of them in it, and where each begins."""
+    data = b""
+    for piece in sorted(set(pieces), key=len, reverse=True):
+        if piece in data:
+            continue
+        overlap = next(n for n in range(min(len(piece), len(data)), -1, -1) if data.endswith(piece[:n]))
+        data += piece[overlap:]
+    return data, [data.index(piece) for piece in pieces]
+
+
 def font(name, file, size, characters):
     face = ImageFont.truetype(file, size, layout_engine=ImageFont.Layout.BASIC)
     capital = -face.getbbox("H", anchor="ls")[1]
-    data, glyphs = b"", []
+    glyphs = []
     for character in sorted(characters):
         canvas = Image.new("L", (3 * size, 3 * size))
         ImageDraw.Draw(canvas).text((size, 2 * size), character, 255, face, anchor="ls")
@@ -57,8 +93,16 @@ def font(name, file, size, characters):
         advance = round(face.getlength(character))
         # y counts from the top of the capitals
         y = top - 2 * size + capital if width else 0
-        glyphs.append((ord(character), len(data), left - size if width else 0, y, width, height, advance))
-        data += rows
+        glyphs.append((ord(character), rows, left - size if width else 0, y, width, height, advance))
+    if name == "BODY":
+        for character in EMOJI:
+            width, height, rows = encode(trimmed(emoji(character))[0])
+            room = EMOJI_SIZE + 2
+            # the table has 16 bits for a code: 1F602 becomes F602, where Unicode has nothing that a font would show
+            glyphs.append((ord(character) & 0xFFFF, rows, (room - width) // 2, (capital - height) // 2, width, height, room))
+    glyphs.sort()
+    data, places = shared([rows for _, rows, *_ in glyphs])
+    glyphs = [(code, at, *rest) for (code, _, *rest), at in zip(glyphs, places)]
     lines = [f"    Glyph {{ code: 0x{c:X}, at: {at}, x: {x}, y: {y}, w: {w}, h: {h}, advance: {a} }}," for c, at, x, y, w, h, a in glyphs]
     print(f"{name}: {len(glyphs)} glyphs, {len(data)} bytes and {12 * len(glyphs)} for the table")
     return (f"/// {file.stem} {size} px.\npub static {name}: Font = Font {{ capital: {capital}, glyphs: &{name}_GLYPHS, rows: &{name}_ROWS }};\n"
@@ -186,7 +230,8 @@ def main():
     parts = [
         "//! Written by scripts/make_glyphs.py: change that.\n"
         "//!\n//! The letters are Inter, copyright (c) 2020 The Inter Project Authors, under the SIL Open Font License 1.1:\n"
-        "//! LICENSES/Inter-OFL.txt. The symbols are from\n//! watch/design/symbols.webp.\n\nuse crate::paint::{Font, Glyph, Symbol};\n",
+        "//! LICENSES/Inter-OFL.txt. The emoji are Noto Color Emoji, copyright 2022 Google Inc., under the same license:\n"
+        "//! LICENSES/Noto-Emoji-OFL.txt. The symbols are from watch/design/symbols.webp.\n\nuse crate::paint::{Font, Glyph, Symbol};\n",
     ]
     parts += [font(name, folder / file, size, characters) for name, file, size, characters in FONTS]
     total = 0
@@ -197,9 +242,11 @@ def main():
     print("symbols:", total, "bytes")
     TARGET.write_text("\n".join(parts))
     if len(sys.argv) > 2:    # a picture of the symbols, to look at
-        sheet = Image.new("L", (80 * len(SYMBOLS), 80))
+        sheet = Image.new("L", (80 * len(SYMBOLS), 110))
         for i, draw in enumerate(SYMBOLS.values()):
             sheet.paste(draw(), (80 * i + 2, 2))
+        for i, character in enumerate(EMOJI):
+            sheet.paste(emoji(character), (24 * i + 2, 86))
         sheet.save(sys.argv[2])
 
 

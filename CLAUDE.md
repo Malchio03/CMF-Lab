@@ -51,8 +51,8 @@ Read `README.md`, `docs/architecture.md` and `protocol/README.md` first. This fi
 - The stack on the watch is 8 KiB and nothing guards it. The app's state is a static for that reason (with it on
   the stack the deepest chain of calls took 7.2 KB, now 4.2). `scripts/check-stack` measures that chain and
   fails above 5 KiB; what the loader's own functions need is not known.
-- The image is close to its limit. If something has to go: `opt-level = "z"` saves 3 KB, the letters outside Latin-1 in
-  the small font 6 KB.
+- The image is at its limit: 580 bytes are left (2026-12-28). `opt-level = "z"` and the shared rows of the letters are
+  already used. If something has to go: the emoji take 5 KB, the letters outside Latin-1 in the small font about 5 KB.
 - `BleTransport` was compiled and linted, never executed: the emulator talks to the simulator through
   `SimulatorTransport` (debug builds only, watch address `sim:10.0.2.2:port`). On a phone the same class works through
   `adb reverse`, and the debug build lists that simulator among the watches.
@@ -79,8 +79,9 @@ Read `README.md`, `docs/architecture.md` and `protocol/README.md` first. This fi
 - A `User-Agent` for the map servers names the app and nobody personally. Logs never contain an address of a request.
 - `watch/app/src/glyphs.rs` is generated: `python3 scripts/make_glyphs.py <folder with Inter>`. The symbols come from
   the owner's sheet, `watch/design/symbols.webp`; those it does not have (slight and sharp turns, roundabout, gear, the
-  user on the map) are drawn in the script. Emoji, and letters that the fonts lack, are shown as a box and never as "?",
-  which would turn a statement into a question; hearts are the exception.
+  user on the map) are drawn in the script. 51 emoji come from Noto Color Emoji through `watch/design/emoji.html` and
+  `emoji.png` (Apple's may not be passed on). Other emoji, and letters that the fonts lack, are shown as a box and never
+  as "?", which would turn a statement into a question. Similar ones share a picture: hearts, 😀😃😁.
 - One volume command at a time: the next level counts from what the phone made of the last one, because phones have as
   few as 7 steps. What was turned before the app was hidden or the screen opened is dropped.
 - The answer to PING is the present state if the watch shows an old one. It corrects what Android does not report.

@@ -33,10 +33,10 @@ CHATS = {
     # number: name, pages of text, the newest first
     301: ("Zoë", ["Ci vediamo alle otto davanti al cinema? Se piove andiamo da me."]),
     302: ("Gruppo di prova", ["Ada: chi porta il dolce?\nUgo: io 🍰"]),
-    303: ("Bea", ["Trovate!"]),
+    303: ("Bea", ["Trovate! ✅😅"]),
     304: ("Carlo", ["› Grazie\nFigurati"]),
     305: ("Dora", ["Allora a domani\n› A domani", "Hai visto le chiavi?\n› Sono sul tavolo", "Ciao!\n› Ciao Dora"]),
-    306: ("Elio", ["Buon viaggio"]),
+    306: ("Elio", ["Buon viaggio 😍👍🏽🎉\n› Grazie 😂❤️\nMi manchi 🥺🫶🏻🌹"]),
 }
 ON_PAGE = 4
 # A walk north through a made-up town, 20 m at a time: the street turns right after 120 m. Lines as in the protocol.

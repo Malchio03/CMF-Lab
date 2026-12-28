@@ -124,6 +124,14 @@ A reply to the wrong person is the worst thing this app can do. A chat therefore
 another one, a tap remembers the chat and not the row, and the reply carries the words that were on the screen. Showing
 messages is off until the user turns it on, because the access to notifications may have been given for the music.
 
+### Some emoji are letters
+
+There are thousands of emoji, and the watch has room for about fifty: the common ones, in one colour, as letters of the
+small font. The others are shown as a box, because a wrong face would say something else; for the same reason those that
+lose their meaning at 18 pixels were left out. The room came from the smallest build (`opt-level = "z"`) and from
+letters that share their rows. Sending pictures from the phone would show all of them, but each would take a message of
+its own, and four messages are all that the watch can queue.
+
 ### The map is made of lines
 
 An image of the screen has 434 KB, about 3,500 messages, and would need a new one at every step. A map for the watch is

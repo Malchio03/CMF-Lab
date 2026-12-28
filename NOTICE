@@ -4,5 +4,8 @@ Copyright 2026 Malchio03
 The letters in watch/app/src/glyphs.rs are pictures of Inter, copyright (c) 2020 The Inter Project Authors, under the
 SIL Open Font License 1.1. Its text is in LICENSES/Inter-OFL.txt.
 
+The emoji in the same file and in watch/design/emoji.png are pictures of Noto Color Emoji, copyright 2022 Google Inc.,
+under the same license. Its text is in LICENSES/Noto-Emoji-OFL.txt.
+
 The names and symbols of WhatsApp, Spotify and other products, also those in watch/design/symbols.webp and
 watch/app/src/glyphs.rs, belong to their owners. The license of CMF Lab grants no rights to them.
