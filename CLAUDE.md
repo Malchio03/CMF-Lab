@@ -5,9 +5,10 @@ Read `README.md`, `docs/architecture.md` and `protocol/README.md` first. This fi
 ## Rules from the owner
 
 - Talk to the owner in Italian. Code, comments, commits and documentation in the repository are in English.
-- The owner decided on 2026-12-28 not to risk the watch: it keeps the stock firmware 1.0.0.73, and nothing was ever installed
-  on it. The watch app stays in the repository as it is. Do not propose the firmware again; if the owner brings it up, every
-  step that writes to the watch (firmware, loader, app) needs an explicit yes for that step, after the risks were told.
+- The owner's watch runs the SDK's firmware `stub-v19` since 2026-12-28 21:27. The owner first decided not to risk it, then said
+  yes to that one step after the risks were told. The loader and CMF Lab are not on it. Every further step that writes to the
+  watch (loader, app, another firmware, back to stock) needs its own explicit yes. The owner runs these steps in the Mac's
+  Terminal (`~/cmf-emulator/orologio.sh`): macOS keeps Bluetooth from the Claude app.
 - Ask before destructive operations, force pushes, releases or changes of visibility. The repository stays private.
 - No code from CMFX, other community apps or `cmf-watch-utils` (AGPL-3.0). No keys, personal data or firmware.
 - Never say that something works without having checked it. Report passed, failed and not run separately.
@@ -32,8 +33,8 @@ Read `README.md`, `docs/architecture.md` and `protocol/README.md` first. This fi
 
 ## Paused
 
-The owner paused the project on 2026-12-28, to study it and not to risk the watch. Nothing is half done: `main` holds everything
-and its CI passed. Do not start new work unasked. What stays in use is the companion with "Turns as notifications".
+The owner paused the work on the code on 2026-12-28, to study it. Nothing is half done: `main` holds everything and its CI passed. Do
+not start new work unasked. What stays in use is the companion with "Turns as notifications".
 The study book is `~/Desktop/CMF-Lab-guide/CMF-Lab-libro.pdf`: guide 0 (theory) and the guides 1 to 15 in one file, built with
 `sorgenti/build.py --book`. To resume, begin with step 0.
 
@@ -53,7 +54,7 @@ The study book is `~/Desktop/CMF-Lab-guide/CMF-Lab-libro.pdf`: guide 0 (theory) 
    2026-12-28 (`docs/firmware-emulator.md`, set up in `~/cmf-emulator`). `--android` does the same with the
    companion's `BleTransport`, also passed. The update to the SDK's firmware, an
    interrupted one and the way back to stock passed there too, but with the emulator's model of the bootloader. Not known: which
-   way the real crown turns the volume. The owner's watch is a Watch Pro 2 with the stock 1.0.0.73 (told on 2026-12-28).
+   way the real crown turns the volume. The owner's watch is a Watch Pro 2 that had the stock 1.0.0.73 (read from it on 2026-12-28).
    The steps are in `14-orologio-vero.pdf`, the files and a script that asks before each write in `~/cmf-emulator`
    (`public/files`, `orologio.sh`). They use the SDK's firmware `stub-v32` and the loader of 2026-12-24, built from source;
    `e2e-firmware` passed on them with both phones. No step was run on the watch.
@@ -71,8 +72,9 @@ The study book is `~/Desktop/CMF-Lab-guide/CMF-Lab-libro.pdf`: guide 0 (theory) 
    "emulator"). In the emulator it passed what `stub-v32` did: the update from stock with cuts at 5 to 99 %, 30 starts, 24 starts
    after 48 cuts, battery, cuts while installing and in the app, `e2e-firmware` with both phones, and the way back to stock. It has
    no crash guard (that came with 28): a CPU fault in an app restarts the watch. Files in `~/cmf-emulator/v19/files`, used by
-   `orologio.sh`; `orologio-32.sh` is the old one. The owner said on 2026-12-28 to try it on the watch if all this passes. That
-   is not yet the yes for a step that writes: ask for each one.
+   `orologio.sh`; `orologio-32.sh` is the old one. On 2026-12-28 it went onto the owner's watch straight from stock: 1.65 MB in 80 s, accepted (`0xa041 01`), restarted by itself.
+   The owner reports the version ends in `-fmc` and touch and crown work. Open: Nothing X, the battery, a day of normal use.
+   Next, each with its own yes: the loader, then CMF Lab.
 4. Before anybody else gets the apps: the rules for the logos, and the notices of the libraries that are built in.
 
 ## Decisions that are easy to forget
