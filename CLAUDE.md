@@ -63,8 +63,8 @@ The study book is `~/Desktop/CMF-Lab-guide/CMF-Lab-libro.pdf`: guide 0 (theory) 
    Stress on 2026-12-28, in the emulator only, asked for by the owner: `stub-v32` passed 30 starts, 24 starts after 48 power cuts,
    changes of battery and charger, cuts while installing the loader and the app, and while the app was open. The update passed cuts
    at 5 to 99 %. The stock firmware behaved the same. Script and logs: `~/cmf-emulator/public/stress.py`, `stress-2026-12-28`.
-   It proves little about a watch: the SDK says of `stub-v32` "tested in the emulator only, not on a watch" (its PR 99), and other
-   builds of the SDK's authors passed the emulator and then failed on a watch (its PRs 70 and 124). The bootloader's last
+   It proves little about a watch: the SDK says of `stub-v32` "tested in the emulator only, not on a watch" (its PR 99), and two
+   other builds failed on the author's watch first, while the emulator showed the cause only afterwards (its PRs 70 and 124). The bootloader's last
    write was not tested, because the emulator has no real bootloader. Decide on a version that ran on a Watch Pro 2 first.
 4. Before anybody else gets the apps: the rules for the logos, and the notices of the libraries that are built in.
 
