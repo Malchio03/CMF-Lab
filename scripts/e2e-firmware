@@ -1,0 +1,134 @@
+#!/usr/bin/env python3
+"""Tries the package on the watch's real firmware, in an emulator: installing, pairing, music, chats, map, restart.
+
+    scripts/package && scripts/e2e-firmware <folder>
+
+The folder holds what may not be in this repository: `cmf-watch-sdk` at the commit of watch/Cargo.toml, built with its
+scripts/build-fw, and `cmf-watch-utils` with the emulator in runtime/ and storage made by `emu prepare-fixtures`. Run it
+in the SDK's Python environment, as docs/firmware-emulator.md shows. Bluetooth is Netsim's, from the Android emulator.
+The fake phone is behind the SDK's bridge. No watch is involved. Pictures go to <folder>/shots.
+"""
+
+import pathlib
+import shutil
+import subprocess
+import sys
+import tempfile
+
+HERE = pathlib.Path(__file__).resolve().parent.parent
+FOLDER = pathlib.Path(sys.argv[1]).resolve()
+SDK = FOLDER / "cmf-watch-sdk"
+STACK, ENOUGH = 8192, 2048    # bytes; at least this much of the stack must never have been used
+NONE = b"\xff"                # the loader's "no app is running"
+
+sys.path[:0] = [str(HERE / "scripts"), str(SDK / "src"), str(SDK)]
+from tests.e2e import harness    # noqa: E402  the SDK's
+from tests.test_demo_e2e import save_png    # noqa: E402
+from tests.test_inbox_e2e import stack_free    # noqa: E402
+
+# our folder of tests has the same name as the SDK's
+import importlib.util    # noqa: E402
+
+spec = importlib.util.spec_from_file_location("simulator", HERE / "tests/simulator.py")
+simulator = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(simulator)
+
+
+class Watch:
+    def __init__(self, emulator):
+        self.emulator = emulator
+        self.least = STACK
+
+    def tap(self, place, pause=0.1):
+        x, y = place if isinstance(place, tuple) else simulator.KEYS.get(place) or simulator.PLACES[place]
+        self.emulator.send(f"t 1 {x} {y}", f"t 0 {x} {y}", pause=pause)
+
+    def crown(self):
+        self.emulator.send("c 1", "c 0", pause=1.5)
+
+    def running(self):
+        return self.emulator.peek(harness.STUB_RAM + 6, 1) != NONE
+
+    def look(self, name, wait=1.5):
+        self.emulator.sleep(wait)
+        save_png(FOLDER / "shots" / f"{name}.png", *self.emulator.frame())
+        free = stack_free(self.emulator)
+        self.least = min(self.least, free)
+        print(f"{name}: {STACK - free} bytes of stack used", flush=True)
+
+
+def expect(what, found, wanted):
+    if found != wanted:
+        sys.exit(f"e2e-firmware: {what}: {found!r} instead of {wanted!r}")
+    print(f"ok: {what}", flush=True)
+
+
+def use(watch, phone, peer):
+    watch.tap("music", 1)
+    for digit in simulator.CODE:
+        watch.tap(digit)
+    watch.look("paired", 4)
+    expect("a session is open", bool(peer.heard), True)
+
+    watch.tap("music", 2)
+    watch.tap("next", 1)
+    watch.look("music")
+    expect("the next track plays", phone.players["spotify"].track, 1)
+    watch.crown()
+
+    watch.tap("messages", 2)
+    watch.look("chats", 0.5)
+    watch.tap("row 1", 2)
+    watch.tap("write", 1)
+    for key, times in ((0, 3), (2, 3), (0, 1), (4, 3)):    # c i a o
+        for _ in range(times):
+            watch.tap((107 + 126 * (key % 3), 177 + 57 * (key // 3)))
+    watch.look("typed", 1)
+    watch.tap("send", 2)
+    watch.look("sent")
+    expect("a typed reply arrives", phone.sent, [("Zoë", "Ciao")])
+    watch.crown()
+    watch.crown()
+
+    watch.tap("map", 2)
+    expect("the watch asks for the map", phone.topic, "map")
+    for i in range(8):
+        peer.say(phone.walk())
+        watch.emulator.sleep(0.5)
+    watch.look("map", 0.5)
+    watch.crown()
+
+    watch.crown()
+    expect("the crown leaves the app", watch.running(), False)
+    heard = len(peer.heard)
+    watch.tap((200, 180), 5)
+    watch.look("again")
+    expect("it connects again without the code", len(peer.heard) > heard, True)
+
+
+def main():
+    (FOLDER / "shots").mkdir(exist_ok=True)
+    shutil.copy(HERE / "watch/target/cmflab.wp2app", SDK / "target")
+    with harness.installed(["loader", "cmflab"], "cmflab") as (emulator, bluetooth), tempfile.TemporaryDirectory() as folder:
+        harness.open_menu(emulator)
+        watch = Watch(emulator)
+        save_png(FOLDER / "shots/menu.png", *emulator.frame())
+        watch.tap((200, 180), 2)
+        watch.look("start")
+        port = harness.free_port()
+        bridge = subprocess.Popen([sys.executable, "-m", "wp2apps.cli", "bridge", "--port", str(port), "--hci-port", str(bluetooth)],
+                                  env={"PYTHONPATH": str(SDK / "src")}, stdout=subprocess.PIPE)
+        try:
+            bridge.stdout.readline()    # it listens
+            phone = simulator.new_phone(folder)
+            use(watch, phone, simulator.Peer(port, phone))
+        finally:
+            bridge.terminate()
+        log = emulator.uart()
+        expect("the watch never restarted", log.count("*** Booting Zephyr"), 1)
+        expect("no fatal error", "FATAL" in log, False)
+        print(f"most stack used: {STACK - watch.least} of {STACK} bytes")
+        expect("enough stack is left", watch.least >= ENOUGH, True)
+
+
+main()

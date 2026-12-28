@@ -34,7 +34,7 @@ def main():
     image, elf = flat.read_bytes(), program.read_bytes()
     print(f"app image: {len(image)} of {LIMIT} bytes")
 
-    data = package.pack(image, name="cmflab", version=version, entry=package.check_elf(image, elf),
+    data = package.pack(image, name="CMF Lab", version=version, entry=package.check_elf(image, elf),
                         relocs=package.relocations(elf), abi_minor=package.abi_minor(image, elf))
     parsed = package.parse(data)    # the checks of the installer: sizes, checksums, order of the relocations
     if icon.parse(parsed.image) is None:

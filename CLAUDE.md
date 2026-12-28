@@ -37,9 +37,9 @@ Read `README.md`, `docs/architecture.md` and `protocol/README.md` first. This fi
 2. The watch itself, if and when the owner decides: BLE, the flicker of the map, what the loader's functions need of the
    stack. None of it can be answered by the simulator.
 3. To install: the watch needs the patched firmware of the SDK (stock 1.0.0.73, `docs/ota.md` there), then the loader, then
-   `watch/target/cmflab.wp2app` (`scripts/package`). Neither the package nor the loader was run in the emulator of the
-   firmware: that needs `cmf-watch-utils` and the stock firmware, outside this repository. No way back after a failed update
-   is documented.
+   `watch/target/cmflab.wp2app` (`scripts/package`). The package passed `scripts/e2e-firmware` on the emulated firmware on
+   2026-12-28 (`docs/firmware-emulator.md`, set up in `~/cmf-emulator`). Not tried: `BleTransport`, and the update of the firmware.
+   No way back after a failed update of a real watch is proven; cmf-watch-utils has the stock images.
 4. Before anybody else gets the apps: the rules for the logos, and the notices of the libraries that are built in.
 
 ## Decisions that are easy to forget
@@ -56,7 +56,7 @@ Read `README.md`, `docs/architecture.md` and `protocol/README.md` first. This fi
 - The icon comes from `scripts/make_icon.py`; `watch/.cargo/config.toml` tells the SDK's macro where it is.
 - The stack on the watch is 8 KiB and nothing guards it. The app's state is a static for that reason (with it on
   the stack the deepest chain of calls took 7.2 KB, now 4.2). `scripts/check-stack` measures that chain and
-  fails above 5 KiB; what the loader's own functions need is not known.
+  fails above 5 KiB; on the emulated firmware 4.3 KB were used in all, with the loader's functions.
 - The image is at its limit: 376 bytes are left (2026-12-28). `opt-level = "z"` and the shared rows of the letters are
   already used. If something has to go: the emoji take 6 KB, the letters outside Latin-1 in the small font about 5 KB.
 - `BleTransport` was compiled and linted, never executed: the emulator talks to the simulator through
@@ -117,7 +117,7 @@ Read `README.md`, `docs/architecture.md` and `protocol/README.md` first. This fi
 
 ## Commands
 
-GitHub runs all but the last one after every push to `main` (`.github/workflows/ci.yml`).
+GitHub runs all but the last two after every push to `main` (`.github/workflows/ci.yml`).
 
 ```bash
 (cd watch && cargo test && cargo clippy --all-targets && cargo fmt --check)
@@ -125,4 +125,5 @@ python3 scripts/make_vectors.py --check      # needs the `cryptography` package
 scripts/e2e && scripts/package && scripts/check-stack
 (cd phone && ./gradlew :core:test :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest)
 scripts/e2e-android [NavigationTest ...]     # with an emulator running
+scripts/e2e-firmware ~/cmf-emulator          # the package on the real firmware, see docs/firmware-emulator.md
 ```

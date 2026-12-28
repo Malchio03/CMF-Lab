@@ -5,7 +5,8 @@ Independent apps for the CMF Watch Pro 2, with an Android companion to connect t
 > CMF Lab is a community project. It is not affiliated with, endorsed by or supported by Nothing Technology or CMF.
 > Product names belong to their owners.
 
-**Status: early development.** The watch app runs in a simulator on a computer. It has never been installed on a watch.
+**Status: early development.** The watch app runs in a simulator on a computer, and on the watch's firmware in an emulator
+([docs/firmware-emulator.md](docs/firmware-emulator.md)). It has never been installed on a watch.
 The Android companion runs in an emulator and talks to the simulated watch over the network; its Bluetooth part has
 never met a real watch.
 
