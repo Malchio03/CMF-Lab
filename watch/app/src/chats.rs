@@ -1,9 +1,11 @@
 //! The messages: the list of chats, one chat, and the replies to choose from.
 
-use crate::launcher::heading;
+use crate::glyphs::BODY;
 use crate::link::{Link, Notice, Status};
-use crate::ui::{ACCENT, BACKGROUND, BUTTON, MUTED, Pill, TEXT, WARNING, clear, line};
-use cmf_wp2_ui::{C, ONE, Surface, draw as shape, font};
+use crate::paint::Ink;
+use crate::ui::{ACCENT, Area, BACKGROUND, Look, MUTED, TEXT, WARNING, clear, header, line};
+use crate::words;
+use cmf_wp2_ui::{C, Rgb, Surface};
 use cmflab_protocol::{
     AckResult, Action, CHATS_MAX, Message, NAME_MAX, PARTS_MAX, PREVIEW_MAX, QUICK_REPLY_MAX, REPLIES_MAX, TEXT_MAX,
     Text,
@@ -18,6 +20,8 @@ pub struct Chats {
     open: Open,
     replies: [Text<QUICK_REPLY_MAX>; REPLIES_MAX],
     reply_count: usize,
+    /// Whether the open chat takes a reply at all.
+    takes_reply: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -53,6 +57,7 @@ impl Chats {
             open: Open { chat: 0, name: Text::new(), text: Text::new() },
             replies: [Text::new(); REPLIES_MAX],
             reply_count: 0,
+            takes_reply: false,
         }
     }
 
@@ -74,6 +79,7 @@ impl Chats {
                 self.open.text.push(text);
             }
             Message::Replies(replies) => {
+                self.takes_reply = replies.open;
                 self.reply_count = replies.as_slice().len();
                 for (place, text) in self.replies.iter_mut().zip(replies.as_slice()) {
                     place.set(text);
@@ -88,7 +94,17 @@ impl Chats {
     pub fn open(&mut self, chat: u16) {
         let name = self.lines().iter().find(|line| line.chat == chat).map(|line| line.name);
         self.open = Open { chat, name: name.unwrap_or_default(), text: Text::new() };
-        self.reply_count = 0;
+        (self.reply_count, self.takes_reply) = (0, false);
+    }
+
+    /// The name of the open chat.
+    pub fn name(&self) -> &str {
+        self.open.name.as_str()
+    }
+
+    /// The last line of the open chat: what a reply answers.
+    pub fn question(&self) -> &str {
+        self.open.text.as_str().rsplit('\n').next().unwrap_or_default()
     }
 
     /// The number of the open chat.
@@ -109,92 +125,123 @@ impl Chats {
         &self.replies[..self.reply_count]
     }
 
-    /// The phone sends no replies for a chat that does not take them.
-    pub fn can_reply(&self) -> bool {
-        self.reply_count > 0
+    /// The button under a finger, below the text of the chat.
+    pub fn way_at(&self, x: i32, y: i32) -> Option<Way> {
+        self.ways().iter().find(|(_, area)| area.contains(x, y)).map(|(way, _)| *way)
+    }
+
+    fn ways(&self) -> &[(Way, Area)] {
+        match (self.takes_reply, self.reply_count) {
+            (false, _) => &[],
+            (true, 0) => &ONLY_WRITE,
+            (true, _) => &BOTH,
+        }
     }
 
     /// The chat under a finger.
     pub fn chat_at(&self, x: i32, y: i32) -> Option<u16> {
-        self.lines().iter().enumerate().find(|(row, _)| row_pill(*row).contains(x, y)).map(|(_, line)| line.chat)
+        self.lines().iter().enumerate().find(|(row, _)| row_area(*row).contains(x, y)).map(|(_, line)| line.chat)
     }
 
     /// The reply under a finger.
     pub fn reply_at(&self, x: i32, y: i32) -> Option<usize> {
-        (0..self.reply_count).find(|row| row_pill(*row).contains(x, y))
+        (0..self.reply_count).find(|row| row_area(*row).contains(x, y))
     }
 }
 
-/// The rows of the list and of the replies.
-fn row_pill(row: usize) -> Pill {
-    Pill { y: 126 + 78 * row as i32, w: 330, h: 70 }
+/// How to answer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Way {
+    Quick,
+    Write,
 }
 
-/// Opens the replies, below the text of a chat.
-pub const REPLY: Pill = Pill { y: 392, w: 180, h: 54 };
+const WAY_Y: i32 = 388;
+const ONLY_WRITE: [(Way, Area); 1] = [(Way::Write, Area { x: C, y: WAY_Y, w: 190, h: 50 })];
+const BOTH: [(Way, Area); 2] = [
+    (Way::Quick, Area { x: C - 74, y: WAY_Y, w: 138, h: 50 }),
+    (Way::Write, Area { x: C + 74, y: WAY_Y, w: 138, h: 50 }),
+];
+
+/// The rows of the list and of the replies.
+fn row_area(row: usize) -> Area {
+    Area { x: C, y: 114 + 78 * row as i32, w: 330, h: 70 }
+}
 
 const LINES: usize = 9;
 const LINE_H: i32 = 27;
-const TEXT_Y: i32 = 98;
+const TEXT_Y: i32 = 88;
 const TEXT_W: i32 = 330;
-const NOTICE_Y: i32 = 342;
+const NOTICE_Y: i32 = 340;
 
 pub fn draw_list(s: &mut impl Surface, link: &Link, chats: &Chats, pressed: Option<u16>) {
     clear(s);
-    heading(s, link, "Messages");
+    header(s, link.status(), words::WHATSAPP);
     if link.status() == Status::Ready && chats.known && chats.count == 0 {
-        line(s, C - font::HEIGHT / 2, "No new messages", 300, MUTED);
+        line(s, C, words::NO_CHATS, 300, MUTED);
     }
     for (row, chat) in chats.lines().iter().enumerate() {
-        let pill = row_pill(row);
-        let fill = if pressed == Some(chat.chat) { BUTTON.mix(TEXT, ONE / 4) } else { BUTTON };
-        shape::rrect(s, C - pill.w / 2, pill.y - pill.h / 2, pill.w, pill.h, 24, fill, BACKGROUND);
-        let (x, w) = (C - pill.w / 2 + 24, pill.w - 48);
-        font::fitted(s, x, pill.y - 26, chat.name.as_str(), w, ACCENT.rgb565());
-        font::fitted(s, x, pill.y + 4, chat.preview.as_str(), w, TEXT.rgb565());
+        let area = row_area(row);
+        let Ink(text, fill) = area.fill(s, Look::Plain, 24, pressed == Some(chat.chat));
+        let (x, w) = (C - area.w / 2 + 24, area.w - 48);
+        BODY.fitted(s, x, area.y - 14, chat.name.as_str(), w, Ink(text, fill));
+        BODY.fitted(s, x, area.y + 15, chat.preview.as_str(), w, Ink(MUTED, fill));
     }
 }
 
-pub fn draw_chat(s: &mut impl Surface, link: &Link, chats: &Chats, pressed: bool) {
+pub fn draw_chat(s: &mut impl Surface, link: &Link, chats: &Chats, pressed: Option<Way>) {
     clear(s);
-    heading(s, link, chats.open.name.as_str());
+    header(s, link.status(), chats.name());
     let mut lines = [""; LINES];
-    let count = font::wrap(chats.open.text.as_str(), TEXT_W, &mut lines);
+    let count = BODY.wrap(chats.open.text.as_str(), TEXT_W, &mut lines);
     for (row, text) in lines[..count].iter().enumerate() {
-        font::fitted(s, C - TEXT_W / 2, TEXT_Y + LINE_H * row as i32, text, TEXT_W, TEXT.rgb565());
+        BODY.fitted(s, C - TEXT_W / 2, TEXT_Y + LINE_H * row as i32, text, TEXT_W, Ink(TEXT, BACKGROUND));
     }
-    let notice = match link.notice() {
-        Some(Notice::Busy) => ("Busy, try again", WARNING),
-        Some(Notice::Requested(Action::Reply { .. })) => ("Sending the reply", MUTED),
-        // the messenger has it; whether it reached the other person, only the messenger knows
-        Some(Notice::Done(Action::Reply { .. })) => ("Reply handed to the messenger", ACCENT),
-        Some(Notice::Unknown(Action::Reply { .. })) => ("No answer: check on the phone", WARNING),
-        Some(Notice::Refused(AckResult::NoTarget)) => ("The chat is gone", WARNING),
-        Some(Notice::Refused(_)) => ("The phone could not reply", WARNING),
-        _ => ("", MUTED),
-    };
-    line(s, NOTICE_Y, notice.0, 310, notice.1);
-    if chats.can_reply() && link.status() == Status::Ready {
-        REPLY.draw(s, "Reply", "", pressed);
+    if let Some((notice, colour)) = notice(link) {
+        line(s, NOTICE_Y, notice, 300, colour);
     }
+    for &(way, area) in chats.ways() {
+        let (label, look) = match way {
+            Way::Quick => (words::QUICK, Look::Plain),
+            Way::Write => (words::WRITE, Look::Main),
+        };
+        let look = if link.status() == Status::Ready { look } else { Look::Off };
+        area.pill(s, label, look, pressed == Some(way));
+    }
+}
+
+fn notice(link: &Link) -> Option<(&'static str, Rgb)> {
+    Some(match link.notice()? {
+        Notice::Busy => (words::BUSY, WARNING),
+        Notice::Requested(_) => (words::SENDING, MUTED),
+        Notice::Done(_) => (words::SENT, ACCENT),
+        Notice::Unknown(_) => (words::MAYBE_SENT, WARNING),
+        Notice::Refused(AckResult::NoTarget) => (words::CHAT_GONE, WARNING),
+        Notice::Refused(_) => (words::NOT_SENT, WARNING),
+    })
 }
 
 pub fn draw_replies(s: &mut impl Surface, link: &Link, chats: &Chats, pressed: Option<usize>) {
     clear(s);
-    heading(s, link, chats.open.name.as_str());
+    header(s, link.status(), chats.name());
     for (row, text) in chats.replies().iter().enumerate() {
-        row_pill(row).draw(s, text.as_str(), "", pressed == Some(row));
+        row_area(row).pill(s, text.as_str(), Look::Plain, pressed == Some(row));
     }
 }
 
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use crate::link::tests::ready;
     use crate::ui::tests::assert_on_the_panel;
     use cmflab_protocol::{ChatLine, Replies};
 
     pub(crate) fn row_centre(row: usize) -> (i32, i32) {
-        (C, row_pill(row).y)
+        (C, row_area(row).y)
+    }
+
+    pub(crate) fn way_centre(way: Way) -> (i32, i32) {
+        BOTH.iter().find(|(w, _)| *w == way).map(|(_, area)| (area.x, area.y)).unwrap()
     }
 
     fn full() -> Chats {
@@ -215,11 +262,30 @@ pub(crate) mod tests {
 
     #[test]
     fn the_fullest_screens_stay_on_the_round_panel() {
-        let (link, chats) = (Link::new(), full());
+        let (link, mut chats) = (ready(), full());
         assert_on_the_panel(|s| draw_list(s, &link, &chats, Some(10)));
-        assert_on_the_panel(|s| draw_chat(s, &link, &chats, true));
+        assert_on_the_panel(|s| draw_chat(s, &link, &chats, Some(Way::Write)));
         assert_on_the_panel(|s| draw_replies(s, &link, &chats, Some(0)));
-        assert_on_the_panel(|s| REPLY.draw(s, "Reply", "", false));
+        chats.take(&Message::Replies(Replies::new(&[])));
+        assert_on_the_panel(|s| draw_chat(s, &Link::new(), &chats, None));
+    }
+
+    #[test]
+    fn writing_needs_no_quick_replies_but_a_chat_that_takes_an_answer() {
+        let mut chats = full();
+        assert_eq!(chats.way_at(C - 74, WAY_Y), Some(Way::Quick));
+        assert_eq!(chats.way_at(C + 74, WAY_Y), Some(Way::Write));
+        chats.take(&Message::Replies(Replies::new(&[])));
+        assert_eq!(chats.way_at(C, WAY_Y), Some(Way::Write));
+        chats.take(&Message::Replies(Replies::closed()));
+        assert_eq!(chats.way_at(C, WAY_Y), None);
+    }
+
+    #[test]
+    fn a_reply_answers_the_last_line() {
+        let mut chats = full();
+        chats.take(&Message::ChatText { chat: 10, part: 0, parts: 1, text: "Ada: chi porta il dolce?\nUgo: io" });
+        assert_eq!(chats.question(), "Ugo: io");
     }
 
     #[test]
@@ -228,10 +294,10 @@ pub(crate) mod tests {
         let line = ChatLine { index: 0, count: 1, chat: 99, name: "Zoë", preview: "Sì" };
         chats.take(&Message::Chat(line));
         assert_eq!(chats.lines().len(), 1);
-        assert_eq!(chats.chat_at(C, row_pill(0).y), Some(99));
-        assert_eq!(chats.chat_at(C, row_pill(1).y), None);
+        assert_eq!(chats.chat_at(C, row_area(0).y), Some(99));
+        assert_eq!(chats.chat_at(C, row_area(1).y), None);
         chats.take(&Message::NoChats);
-        assert_eq!(chats.chat_at(C, row_pill(0).y), None);
+        assert_eq!(chats.chat_at(C, row_area(0).y), None);
     }
 
     #[test]

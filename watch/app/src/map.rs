@@ -1,9 +1,12 @@
 //! The map: the next turn, and the lines the phone drew around the user.
 
-use crate::launcher::heading;
-use crate::link::{Link, Status};
-use crate::ui::{ACCENT, BACKGROUND, MUTED, TEXT, WARNING, clear, line};
-use cmf_wp2_ui::{C, Rgb, SIZE, Surface, draw as shape, font, text};
+use crate::app::Clock;
+use crate::glyphs::{DESTINATION, LARGE, POSITION, RIGHT, ROUNDABOUT, SHARP, SLIGHT, STRAIGHT, U_TURN, USER};
+use crate::link::{Link, Notice, Status};
+use crate::paint::Ink;
+use crate::ui::{ACCENT, Area, BACKGROUND, Look, MUTED, TEXT, WARNING, clear, header, line, number};
+use crate::words;
+use cmf_wp2_ui::{C, Rgb, SIZE, Surface, draw as shape};
 use cmflab_protocol::{Directions, LINES_MAX, Lines, MAP_PARTS_MAX, Message, Navigation, STREET_MAX, Text, Turn};
 
 /// What the phone told about the trip.
@@ -12,7 +15,6 @@ pub struct Map {
     state: Option<Navigation>,
     turn: Turn,
     distance: u16,
-    remaining: u32,
     minutes: u16,
     street: Text<STREET_MAX>,
     shown: Sketch,
@@ -47,13 +49,17 @@ impl Map {
             state: None,
             turn: Turn::Straight,
             distance: 0,
-            remaining: 0,
             minutes: 0,
             street: Text::new(),
             shown: Sketch::EMPTY,
             coming: Sketch::EMPTY,
             next_part: 0,
         }
+    }
+
+    /// Whether there is a trip that the user can end.
+    pub fn is_trip(&self) -> bool {
+        self.state.is_some_and(|state| state != Navigation::Idle)
     }
 
     #[cfg(test)]
@@ -64,9 +70,9 @@ impl Map {
     /// Whether the screen looks different now.
     pub fn take(&mut self, message: &Message) -> bool {
         match *message {
-            Message::Directions(Directions { state, turn, distance, remaining, minutes, street }) => {
-                (self.state, self.turn, self.distance) = (Some(state), turn, distance);
-                (self.remaining, self.minutes) = (remaining, minutes);
+            Message::Directions(Directions { state, turn, distance, minutes, street, .. }) => {
+                (self.state, self.turn) = (Some(state), turn);
+                (self.distance, self.minutes) = (distance, minutes);
                 self.street = Text::of(street);
                 self.next_part = 0; // its map follows
                 true
@@ -91,17 +97,25 @@ impl Map {
 }
 
 /// Where the user is on the screen. The phone knows how much of the map can be seen: MapSketch.kt.
-const USER_Y: i32 = 318;
-const MAP_TOP: i32 = 116;
-const MAP_BOTTOM: i32 = 398;
+const USER_Y: i32 = 304;
+const MAP_TOP: i32 = 204;
+const MAP_BOTTOM: i32 = 336;
 /// Pixels in a unit of the map.
 const UNIT: i32 = 2;
 
-const STREET: Rgb = Rgb(0x5A, 0x64, 0x60);
-const STREET_W: i32 = 3;
+const STREET: Rgb = Rgb(0x30, 0x30, 0x30);
+const STREET_W: i32 = 9;
 const ROUTE_W: i32 = 9;
 
-pub fn draw(s: &mut impl Surface, link: &Link, map: &Map) {
+const SIGN_Y: i32 = 108;
+const STREET_Y: i32 = 158;
+const TURN_Y: i32 = 185;
+const ARRIVAL_Y: i32 = 354;
+/// Ends the trip.
+pub const END: Area = Area { x: C, y: 401, w: 200, h: 50 };
+
+/// `confirm`: whether the user tapped "end" once already.
+pub fn draw(s: &mut impl Surface, link: &Link, map: &Map, clock: Option<Clock>, confirm: bool, pressed: bool) {
     clear(s);
     let state = map.state.filter(|_| link.status() == Status::Ready);
     if let Some(Navigation::Underway | Navigation::OffRoute) = state {
@@ -110,136 +124,144 @@ pub fn draw(s: &mut impl Surface, link: &Link, map: &Map) {
         s.rect(0, 0, SIZE, MAP_TOP, BACKGROUND.rgb565());
         s.rect(0, MAP_BOTTOM, SIZE, SIZE - MAP_BOTTOM, BACKGROUND.rgb565());
     }
+    header(s, link.status(), words::MAPS);
+    let Some(state) = state else { return };
     let name = map.street.as_str();
+    let white = Ink(TEXT, BACKGROUND);
     match state {
-        None => heading(s, link, "Map"),
-        Some(Navigation::Idle) => {
-            heading(s, link, "Map");
-            words(s, ["Choose a destination", "in CMF Lab on the phone"], TEXT);
-            line(s, 380, "Map data: OpenStreetMap", 300, MUTED);
+        Navigation::Idle => {
+            POSITION.centred(s, C, 150, white);
+            words(s, words::CHOOSE, TEXT);
+            line(s, 380, words::MAP_DATA, 300, MUTED);
         }
-        Some(Navigation::Searching) => {
-            heading(s, link, "Map");
-            words(s, ["Finding the way to", name], TEXT);
+        Navigation::Searching => {
+            POSITION.centred(s, C, 150, white);
+            words(s, [words::FINDING, name], TEXT);
         }
-        Some(Navigation::Failed) => {
-            heading(s, link, "Map");
-            words(s, ["No way found to", name], WARNING);
-            line(s, 300, "Trying again soon", 300, MUTED);
+        Navigation::Failed => {
+            POSITION.centred(s, C, 150, Ink(WARNING, BACKGROUND));
+            words(s, [words::NO_WAY, name], WARNING);
+            line(s, 310, words::TRYING_AGAIN, 300, MUTED);
         }
-        Some(Navigation::Arrived) => {
-            draw_turn(s, C, 150, Turn::Arrive);
-            words(s, ["You have arrived", name], ACCENT);
+        Navigation::Arrived => {
+            DESTINATION.centred(s, C, 150, Ink(ACCENT, BACKGROUND));
+            words(s, [words::ARRIVED, name], ACCENT);
         }
-        Some(Navigation::Underway) => {
-            draw_turn(s, C - 120, 78, map.turn);
-            text::big(s, C - 80, 44, metres(map.distance.into()).as_str(), 4, TEXT.rgb565());
-            font::fitted(s, C - 80, 86, name, 232, ACCENT.rgb565());
-            draw_rest(s, map);
+        Navigation::Underway => {
+            draw_next(s, map);
+            draw_rest(s, link, map, clock);
         }
-        Some(Navigation::OffRoute) => {
-            line(s, 52, "Off the route", 240, WARNING);
-            line(s, 82, "Looking for another way", 300, MUTED);
-            draw_rest(s, map);
+        Navigation::OffRoute => {
+            LARGE.line(s, SIGN_Y, words::OFF_ROUTE, 340, Ink(WARNING, BACKGROUND));
+            line(s, STREET_Y, words::REROUTING, 340, MUTED);
+            draw_rest(s, link, map, clock);
         }
+    }
+    if map.is_trip() {
+        let (label, look) = if confirm { (words::CONFIRM, Look::Main) } else { (words::END, Look::Final) };
+        END.pill(s, label, look, pressed);
     }
 }
 
 fn words(s: &mut impl Surface, lines: [&str; 2], colour: Rgb) {
-    line(s, 206, lines[0], 380, colour);
-    line(s, 238, lines[1], 380, TEXT);
+    line(s, 222, lines[0], 380, colour);
+    line(s, 254, lines[1], 380, TEXT);
 }
 
-/// What is left of the way.
-fn draw_rest(s: &mut impl Surface, map: &Map) {
-    let mut rest = metres(map.remaining);
-    rest.push("  ");
-    if map.minutes >= 60 {
-        number(&mut rest, (map.minutes / 60).into());
-        rest.push(" h ");
-    }
-    number(&mut rest, (map.minutes % 60).into());
-    rest.push(" min");
-    line(s, 408, rest.as_str(), 236, TEXT);
+/// The next turn: its sign, how far it is, into which street, and in words.
+fn draw_next(s: &mut impl Surface, map: &Map) {
+    const SIGN_W: i32 = 72;
+    const GAP: i32 = 20;
+    let distance = metres(map.distance.into());
+    let left = C - (SIGN_W + GAP + LARGE.width(distance.as_str())) / 2;
+    draw_turn(s, left + SIGN_W / 2, SIGN_Y, map.turn);
+    LARGE.draw(s, left + SIGN_W + GAP, SIGN_Y, distance.as_str(), Ink(TEXT, BACKGROUND));
+    line(s, STREET_Y, map.street.as_str(), 360, TEXT);
+    line(s, TURN_Y, words::TURNS[map.turn as usize], 380, MUTED);
+}
+
+/// When the user arrives, or what became of the wish to end the trip.
+fn draw_rest(s: &mut impl Surface, link: &Link, map: &Map, clock: Option<Clock>) {
+    let warning = match link.notice() {
+        Some(Notice::Busy) => words::BUSY,
+        Some(Notice::Unknown(_)) => words::NO_ANSWER,
+        Some(Notice::Refused(_)) => words::FAILED,
+        None | Some(Notice::Requested(_) | Notice::Done(_)) => {
+            let mut rest = Text::<24>::new();
+            if let Some(clock) = clock {
+                rest.push(words::ARRIVAL);
+                clock.after(map.minutes).write(&mut rest);
+                rest.push(" • ");
+            }
+            if map.minutes >= 60 {
+                number(&mut rest, (map.minutes / 60).into());
+                rest.push(" h ");
+            }
+            number(&mut rest, (map.minutes % 60).into());
+            rest.push(" min");
+            line(s, ARRIVAL_Y, rest.as_str(), 340, MUTED);
+            return;
+        }
+    };
+    line(s, ARRIVAL_Y, warning, 340, WARNING);
 }
 
 fn draw_lines(s: &mut impl Surface, lines: Lines) {
     // the phone puts the route first, so that it always fits; here it has to lie on top
+    let mut end = None;
     for route in [false, true] {
         for (_, points) in lines.iter().filter(|line| line.0 == route) {
+            let (w, colour) = if route { (ROUTE_W, ACCENT) } else { (STREET_W, STREET) };
             let mut before = None;
             for (x, y) in points {
                 let (x, y) = (C + UNIT * i32::from(x), USER_Y + UNIT * i32::from(y));
-                let (w, colour) = if route { (ROUTE_W, ACCENT) } else { (STREET_W, STREET) };
                 if let Some((x0, y0)) = before {
                     shape::line(s, x0, y0, x, y, w, colour, BACKGROUND);
-                    if route {
-                        shape::disc(s, x0, y0, ROUTE_W / 2, colour, colour); // closes the gap in the bend
+                    shape::disc(s, x0, y0, w / 2, colour, colour); // closes the gap in the bend
+                    if route && (x0, y0) != (x, y) {
+                        end = Some(((x0, y0), (x, y)));
                     }
                 }
                 before = Some((x, y));
             }
         }
     }
-    shape::disc(s, C, USER_Y, 13, BACKGROUND, BACKGROUND);
-    shape::disc(s, C, USER_Y, 10, TEXT, BACKGROUND);
-}
-
-/// Eighths of a turn, clockwise from straight up, in percent.
-const WAYS: [(i32, i32); 8] = [(0, -100), (71, -71), (100, 0), (71, 71), (0, 100), (-71, 71), (-100, 0), (-71, -71)];
-
-/// The sign for a turn, 52 px wide and high.
-fn draw_turn(s: &mut impl Surface, x: i32, y: i32, turn: Turn) {
-    let way = match turn {
-        Turn::Arrive => {
-            shape::ring(s, x, y, 15, 22, ACCENT, BACKGROUND);
-            shape::disc(s, x, y, 7, ACCENT, BACKGROUND);
-            return;
-        }
-        Turn::Roundabout => {
-            arrow(s, (x, y + 24), 0, 46);
-            shape::ring(s, x, y + 2, 9, 16, TEXT, BACKGROUND);
-            return;
-        }
-        Turn::UTurn => {
-            stroke(s, (x + 13, y + 22), (x + 13, y - 16));
-            stroke(s, (x + 13, y - 16), (x - 11, y - 16));
-            arrow(s, (x - 11, y - 16), 4, 32);
-            return;
-        }
-        Turn::Straight => {
-            arrow(s, (x, y + 22), 0, 44);
-            return;
-        }
-        Turn::SlightRight => 1,
-        Turn::Right => 2,
-        Turn::SharpRight => 3,
-        Turn::SharpLeft => 5,
-        Turn::Left => 6,
-        Turn::SlightLeft => 7,
-    };
-    stroke(s, (x, y + 22), (x, y));
-    arrow(s, (x, y), way, 24);
-}
-
-/// A thick line with round ends.
-fn stroke(s: &mut impl Surface, from: (i32, i32), to: (i32, i32)) {
-    const W: i32 = 7;
-    shape::line(s, from.0, from.1, to.0, to.1, W, TEXT, BACKGROUND);
-    for (x, y) in [from, to] {
-        shape::disc(s, x, y, W / 2, TEXT, TEXT);
+    if let Some((from, to)) = end {
+        draw_head(s, from, to);
     }
+    USER.centred(s, C, USER_Y + 4, Ink(TEXT, BACKGROUND));
 }
 
-fn arrow(s: &mut impl Surface, from: (i32, i32), way: usize, length: i32) {
-    let step = |(x, y): (i32, i32), way: usize, length: i32| {
-        let (dx, dy) = WAYS[way % WAYS.len()];
-        (x + dx * length / 100, y + dy * length / 100)
-    };
-    let tip = step(from, way, length);
-    stroke(s, from, tip);
-    for side in [way + 3, way + 5] {
-        stroke(s, tip, step(tip, side, 14));
+/// The arrowhead where the route leaves the map.
+fn draw_head(s: &mut impl Surface, from: (i32, i32), to: (i32, i32)) {
+    const SIZE: i32 = 13;
+    let (dx, dy) = (to.0 - from.0, to.1 - from.1);
+    let length = (dx * dx + dy * dy).isqrt().max(1);
+    for side in [1, -1] {
+        // back and to the side by the same amount: 45 degrees
+        let x = to.0 - (dx + side * dy) * SIZE / length;
+        let y = to.1 - (dy - side * dx) * SIZE / length;
+        shape::line(s, to.0, to.1, x, y, ROUTE_W, ACCENT, BACKGROUND);
+        shape::disc(s, x, y, ROUTE_W / 2, ACCENT, ACCENT);
+    }
+    shape::disc(s, to.0, to.1, ROUTE_W / 2, ACCENT, ACCENT);
+}
+
+/// The sign for a turn, about 72 px wide and high.
+fn draw_turn(s: &mut impl Surface, x: i32, y: i32, turn: Turn) {
+    let ink = Ink(TEXT, BACKGROUND);
+    match turn {
+        Turn::Straight => STRAIGHT.centred(s, x, y, ink),
+        Turn::SlightRight => SLIGHT.centred(s, x, y, ink),
+        Turn::Right => RIGHT.centred(s, x, y, ink),
+        Turn::SharpRight => SHARP.centred(s, x, y, ink),
+        Turn::SlightLeft => SLIGHT.mirrored(s, x, y, ink),
+        Turn::Left => RIGHT.mirrored(s, x, y, ink),
+        Turn::SharpLeft => SHARP.mirrored(s, x, y, ink),
+        Turn::UTurn => U_TURN.centred(s, x, y, ink),
+        // where one drives on the right, one goes round against the clock
+        Turn::Roundabout => ROUNDABOUT.mirrored(s, x, y, ink),
+        Turn::Arrive => DESTINATION.centred(s, x, y, ink),
     }
 }
 
@@ -253,7 +275,7 @@ fn metres(value: u32) -> Text<24> {
         }
         1000..10_000 => {
             number(&mut text, value / 1000);
-            text.push(".");
+            text.push(",");
             number(&mut text, value % 1000 / 100);
             text.push(" km");
         }
@@ -265,20 +287,14 @@ fn metres(value: u32) -> Text<24> {
     text
 }
 
-fn number(text: &mut Text<24>, value: u32) {
-    if value >= 10 {
-        number(text, value / 10);
-    }
-    let digit = [b'0' + (value % 10) as u8];
-    text.push(core::str::from_utf8(&digit).unwrap_or_default());
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::link::tests::ready;
     use crate::ui::tests::assert_on_the_panel;
     use cmf_wp2_ui::{Count, Fb};
+
+    const CLOCK: Option<Clock> = Some(Clock { hour: 23, minute: 58, second: 0 });
 
     fn directions(state: Navigation) -> Message<'static> {
         let street = "Wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww";
@@ -333,8 +349,8 @@ mod tests {
             (4, "0 m"),
             (123, "120 m"),
             (999, "1000 m"),
-            (1000, "1.0 km"),
-            (9999, "9.9 km"),
+            (1000, "1,0 km"),
+            (9999, "9,9 km"),
             (65535, "65 km"),
         ] {
             assert_eq!(metres(value).as_str(), text);
@@ -348,10 +364,32 @@ mod tests {
         for state in [Idle, Searching, Underway, OffRoute, Arrived, Failed] {
             let mut map = Map::new();
             map.take(&directions(state));
-            assert_on_the_panel(|s| draw(s, &link, &map));
+            assert_on_the_panel(|s| draw(s, &link, &map, CLOCK, true, true));
         }
-        assert_on_the_panel(|s| draw(s, &link, &Map::new()));
-        assert_on_the_panel(|s| draw(s, &Link::new(), &Map::new()));
+        assert_on_the_panel(|s| draw(s, &link, &Map::new(), None, false, false));
+        assert_on_the_panel(|s| draw(s, &Link::new(), &Map::new(), CLOCK, false, false));
+    }
+
+    #[test]
+    fn every_turn_has_words_and_a_sign() {
+        use Turn::*;
+        let turns = [Straight, SlightLeft, Left, SharpLeft, SlightRight, Right, SharpRight, UTurn, Roundabout, Arrive];
+        assert_eq!(turns.map(|turn| turn as usize), core::array::from_fn(|i| i), "the order of words::TURNS");
+        for turn in turns {
+            let left = words::TURNS[turn as usize].contains("sinistra");
+            assert_eq!(left, matches!(turn, SlightLeft | Left | SharpLeft));
+            assert_on_the_panel(|s| draw_turn(s, C, C, turn));
+        }
+    }
+
+    #[test]
+    fn only_a_trip_can_be_ended() {
+        let mut map = Map::new();
+        assert!(!map.is_trip());
+        map.take(&directions(Navigation::Idle));
+        assert!(!map.is_trip());
+        map.take(&directions(Navigation::Failed));
+        assert!(map.is_trip());
     }
 
     #[test]
@@ -360,7 +398,7 @@ mod tests {
         map.take(&directions(Navigation::Underway));
         let picture = |map: &Map| {
             let mut pixels = vec![0u16; (SIZE * SIZE) as usize];
-            draw(&mut Fb::new(&mut pixels), &ready(), map);
+            draw(&mut Fb::new(&mut pixels), &ready(), map, CLOCK, false, false);
             pixels
         };
         let without = picture(&map);
@@ -387,7 +425,7 @@ mod tests {
             map.take(&part(index, 3, &bytes));
         }
         let mut count = Count::default();
-        draw(&mut count, &ready(), &map);
+        draw(&mut count, &ready(), &map, CLOCK, false, false);
         // the SDK's guide: about 1.8 us a rectangle; the phone sends a map a second
         assert!(count.rects * 18 / 10 < 100_000, "{} rectangles", count.rects);
     }

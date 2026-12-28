@@ -1,26 +1,31 @@
 //! The whole app without the watch: which screen is shown, what a touch does, what has to be sent or saved.
 
-use crate::chats::{self, Change, Chats};
-use crate::link::{Link, Sent, Status};
+use crate::chats::{self, Change, Chats, Way};
+use crate::keyboard::{self, Draft};
+use crate::launcher::{self, Touch};
+use crate::link::{self, Link, Notice, Sent, Status};
 use crate::map::{self, Map};
 use crate::music::{self, Player};
 use crate::pairing::{self, Entry, Key};
 use crate::settings::{self, Item, Phone};
 use crate::store::{self, Pairing, Store};
-use crate::{launcher, link};
+use crate::ui::{is_header, two_digits};
 use cmf_wp2_ui::Surface;
-use cmflab_protocol::{Frame, Message, PlayerId, Topic};
+use cmflab_protocol::{Action, Frame, Message, PlayerId, Text, Topic};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Screen {
     Launcher,
     Pairing,
-    Music,
+    Music(PlayerId),
+    Volume(PlayerId),
     /// The list of chats.
     Messages,
     Chat,
     /// The replies to choose from.
     Replies,
+    /// The keypad.
+    Write,
     Map,
     Settings,
 }
@@ -28,13 +33,18 @@ pub enum Screen {
 /// Something that can be tapped.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Target {
-    Open(Screen),
+    /// The header of every screen but the first.
+    Back,
+    Home(Touch),
     Key(Key),
     Music(music::Button),
+    Volume(music::Step),
     /// By its number: the list can move under the finger.
     Chat(u16),
-    Reply,
+    Way(Way),
     Answer(usize),
+    Letter(keyboard::Key),
+    EndTrip,
     Setting(Item),
 }
 
@@ -45,22 +55,60 @@ pub enum Input {
     Move(i32, i32),
     /// The finger left. The SDK warns that the position in this event is not reliable, so it has none here.
     Up,
+    /// The crown was turned by one click: 1 or -1.
+    Turn(i32),
     /// The crown was pressed, or the user swiped right.
     Back,
     Hidden,
     Shown,
 }
 
+/// The time of day.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Clock {
+    pub hour: u8,
+    pub minute: u8,
+    pub second: u8,
+}
+
+impl Clock {
+    pub fn after(self, minutes: u16) -> Clock {
+        let sum = u32::from(self.hour) * 60 + u32::from(self.minute) + u32::from(minutes);
+        Clock { hour: (sum / 60 % 24) as u8, minute: (sum % 60) as u8, ..self }
+    }
+
+    pub fn write(self, text: &mut Text<24>) {
+        two_digits(text, self.hour.into());
+        text.push(":");
+        two_digits(text, self.minute.into());
+    }
+
+    fn minute_ends_in(self) -> u32 {
+        60_000 - 1000 * u32::from(self.second.min(59))
+    }
+}
+
 pub struct App {
     screen: Screen,
+    /// Marked on the first screen: what was open last, or what the crown chose.
+    marked: Screen,
     store: Store,
     link: Link,
+    clock: Option<Clock>,
+    /// Whether the first screen has to show the time, because nobody else does.
+    own_time: bool,
     player: Player,
+    /// The second that the music screen shows.
+    shown_second: u32,
     chats: Chats,
+    draft: Draft,
     map: Map,
     entry: Entry,
     pressed: Option<Target>,
-    confirm_forget: bool,
+    /// Tapped once. What cannot be taken back needs a second tap.
+    confirm: Option<Target>,
+    /// The chat that is being answered is gone.
+    chat_gone: bool,
     visible: bool,
     save_due: bool,
     storage_failed: bool,
@@ -79,15 +127,21 @@ impl App {
         }
         App {
             screen: Screen::Launcher,
+            marked: Screen::Messages,
             save_due: store.pairing.is_some(),
             store,
             link: Link::new(),
-            player: Player::new(),
+            clock: None,
+            own_time: false,
+            player: Player::new(PlayerId::Spotify),
+            shown_second: 0,
             chats: Chats::new(),
+            draft: Draft::new(0),
             map: Map::new(),
             entry: Entry::new(),
             pressed: None,
-            confirm_forget: false,
+            confirm: None,
+            chat_gone: false,
             visible: true,
             storage_failed: stored.is_none(),
             dirty: true,
@@ -108,11 +162,35 @@ impl App {
         self.store.settings.stay_on
     }
 
+    pub fn set_own_time(&mut self, own: bool) {
+        self.own_time = own;
+    }
+
+    /// The time, as often as the caller likes; `None` if the watch does not know it.
+    pub fn set_clock(&mut self, clock: Option<Clock>) {
+        let minute = |clock: Option<Clock>| clock.map(|c| (c.hour, c.minute));
+        self.dirty |= self.shows_clock() && minute(clock) != minute(self.clock);
+        self.clock = clock;
+    }
+
+    fn shows_clock(&self) -> bool {
+        self.screen == Screen::Map || (self.own_time && self.screen == Screen::Launcher)
+    }
+
     /// Whether to redraw; asking clears the flag. A hidden app never draws.
     pub fn take_dirty(&mut self) -> bool {
         let changed = self.link.take_changed();
         self.dirty |= changed;
         self.visible && core::mem::take(&mut self.dirty)
+    }
+
+    /// Whether only the position in the track is another one: see [`App::draw_progress`].
+    pub fn take_progress(&mut self, now: u32) -> bool {
+        self.visible && self.plays() && self.player.position(now) != self.shown_second
+    }
+
+    fn plays(&self) -> bool {
+        matches!(self.screen, Screen::Music(_)) && self.player.has_track() && self.link.status() == Status::Ready
     }
 
     /// Whether to give the user a tick for a tap; asking clears the flag.
@@ -130,18 +208,13 @@ impl App {
                 if let Some(target) = self.pressed {
                     self.press(None);
                     self.tapped = true;
-                    self.tap(target);
+                    self.tap(target, now);
                 }
             }
+            Input::Turn(clicks) => self.turn(clicks, now),
             Input::Back => {
                 self.press(None); // a swipe that began on a button is not a tap
-                match self.screen {
-                    Screen::Launcher => self.over = true,
-                    Screen::Pairing => self.open(Screen::Settings),
-                    Screen::Chat => self.open(Screen::Messages),
-                    Screen::Replies => self.open(Screen::Chat),
-                    Screen::Music | Screen::Messages | Screen::Map | Screen::Settings => self.open(Screen::Launcher),
-                }
+                self.back();
             }
             Input::Hidden => {
                 self.press(None);
@@ -156,9 +229,51 @@ impl App {
         }
     }
 
+    fn back(&mut self) {
+        match self.screen {
+            Screen::Launcher => self.over = true,
+            Screen::Pairing => self.open(Screen::Settings),
+            Screen::Volume(player) => self.open(Screen::Music(player)),
+            Screen::Chat => self.open(Screen::Messages),
+            Screen::Write if self.chat_gone => self.open(Screen::Messages),
+            Screen::Replies | Screen::Write => self.open(Screen::Chat),
+            Screen::Music(_) | Screen::Messages | Screen::Map | Screen::Settings => self.open(Screen::Launcher),
+        }
+    }
+
+    fn turn(&mut self, clicks: i32, now: u32) {
+        match self.screen {
+            Screen::Launcher => {
+                let marked = launcher::turned(self.marked, clicks);
+                self.dirty |= marked != self.marked;
+                self.marked = marked;
+            }
+            Screen::Music(player) if self.link.status() == Status::Ready => {
+                if self.player.turn_volume(clicks, now) {
+                    self.open(Screen::Volume(player)); // where the user sees what the crown does
+                }
+            }
+            Screen::Volume(_) => self.change_volume(clicks, now),
+            _ => {}
+        }
+    }
+
+    fn change_volume(&mut self, steps: i32, now: u32) {
+        if self.link.status() == Status::Ready {
+            self.dirty |= self.player.turn_volume(steps, now);
+        }
+    }
+
     /// The next frame to send; [`App::sent`] must follow. A hidden app sends nothing.
     pub fn next_frame(&mut self, now: u32) -> Option<Frame> {
-        if self.visible { self.link.next_frame(now) } else { None }
+        if !self.visible {
+            return None;
+        }
+        self.dirty |= self.draft.settle(now);
+        if let Some(volume) = self.player.volume_due(now) {
+            self.link.command(volume);
+        }
+        self.link.next_frame(now)
     }
 
     pub fn sent(&mut self, sent: Sent, now: u32) {
@@ -166,24 +281,45 @@ impl App {
     }
 
     pub fn receive(&mut self, bytes: &[u8], now: u32) {
-        let Some(plain) = self.link.receive(bytes, now) else { return };
+        let Some(plain) = self.link.receive(bytes, now) else {
+            // The messenger has the reply. Until then it stays on the keypad: writing it again would take a while.
+            if let Some(Notice::Done(Action::Reply { chat, text })) = self.link.notice()
+                && chat == self.draft.chat
+                && text.as_str() == self.draft.text()
+            {
+                self.draft = Draft::new(chat);
+            }
+            return;
+        };
         match Message::decode(plain.as_bytes()) {
-            Ok(Message::Player(state)) => self.player.set(state),
+            Ok(Message::Player(state)) => {
+                if !self.player.set(state, now) {
+                    return;
+                }
+            }
             Ok(message @ (Message::Directions(_) | Message::Map { .. })) => {
                 if !self.map.take(&message) {
                     return;
+                }
+                if !self.map.is_trip() {
+                    self.confirm = None;
                 }
             }
             Ok(message) => match self.chats.take(&message) {
                 Change::Nothing => return,
                 Change::Content => {
+                    self.chat_gone = false;
                     // a finger that is down was put on something else
                     if matches!(message, Message::Replies(_)) && self.screen == Screen::Replies {
                         self.press(None);
                     }
                 }
-                Change::Gone if matches!(self.screen, Screen::Chat | Screen::Replies) => self.open(Screen::Messages),
-                Change::Gone => {}
+                Change::Gone => match self.screen {
+                    Screen::Chat | Screen::Replies => self.open(Screen::Messages),
+                    // the user looks at what they write: say it there, and do not throw it away
+                    Screen::Write => self.chat_gone = true,
+                    _ => {}
+                },
             },
             Err(_) => return,
         }
@@ -192,7 +328,14 @@ impl App {
 
     /// Milliseconds the app can sleep if nothing happens.
     pub fn sleep(&self, now: u32) -> u32 {
-        if self.visible { self.link.next_in(now) } else { u32::MAX }
+        if !self.visible {
+            return u32::MAX;
+        }
+        let clock = self.clock.filter(|_| self.shows_clock()).map_or(u32::MAX, Clock::minute_ends_in);
+        let track = if self.plays() { self.player.next_in(now) } else { u32::MAX };
+        [clock, track, self.player.volume_due_in(now), self.draft.next_in(now)]
+            .into_iter()
+            .fold(self.link.next_in(now), u32::min)
     }
 
     /// What to store, if something changed; [`App::saved`] must follow.
@@ -211,51 +354,69 @@ impl App {
         }
     }
 
-    pub fn draw(&self, s: &mut impl Surface) {
+    pub fn draw(&mut self, s: &mut impl Surface, now: u32) {
+        // what is pressed, if it is of the kind that this screen has
+        macro_rules! pressed {
+            ($kind:path) => {
+                if let Some($kind(what)) = self.pressed { Some(what) } else { None }
+            };
+        }
+        let (link, chats) = (&self.link, &self.chats);
         match self.screen {
             Screen::Launcher => {
-                let pressed = if let Some(Target::Open(screen)) = self.pressed { Some(screen) } else { None };
-                launcher::draw(s, self.link.status(), pressed);
+                let clock = self.clock.filter(|_| self.own_time);
+                launcher::draw(s, clock, link.status(), self.marked, pressed!(Target::Home));
             }
-            Screen::Pairing => {
-                let pressed = if let Some(Target::Key(key)) = self.pressed { Some(key) } else { None };
-                pairing::draw(s, &self.entry, pressed);
+            Screen::Pairing => pairing::draw(s, &self.entry, pressed!(Target::Key)),
+            Screen::Music(_) => {
+                self.shown_second = self.player.position(now);
+                music::draw(s, link, &self.player, pressed!(Target::Music), now);
             }
-            Screen::Music => {
-                let pressed = if let Some(Target::Music(button)) = self.pressed { Some(button) } else { None };
-                music::draw(s, &self.link, &self.player, pressed);
+            Screen::Volume(_) => music::draw_volume(s, link, &self.player, pressed!(Target::Volume)),
+            Screen::Messages => chats::draw_list(s, link, chats, pressed!(Target::Chat)),
+            Screen::Chat => chats::draw_chat(s, link, chats, pressed!(Target::Way)),
+            Screen::Replies => chats::draw_replies(s, link, chats, pressed!(Target::Answer)),
+            Screen::Write => {
+                let question = (!self.chat_gone).then(|| chats.question());
+                keyboard::draw(s, link.status(), chats.name(), question, &self.draft, pressed!(Target::Letter));
             }
-            Screen::Messages => {
-                let pressed = if let Some(Target::Chat(chat)) = self.pressed { Some(chat) } else { None };
-                chats::draw_list(s, &self.link, &self.chats, pressed);
+            Screen::Map => {
+                let confirm = self.confirm == Some(Target::EndTrip);
+                map::draw(s, link, &self.map, self.clock, confirm, self.pressed == Some(Target::EndTrip));
             }
-            Screen::Chat => chats::draw_chat(s, &self.link, &self.chats, self.pressed == Some(Target::Reply)),
-            Screen::Replies => {
-                let pressed = if let Some(Target::Answer(index)) = self.pressed { Some(index) } else { None };
-                chats::draw_replies(s, &self.link, &self.chats, pressed);
-            }
-            Screen::Map => map::draw(s, &self.link, &self.map),
             Screen::Settings => {
-                let pressed = if let Some(Target::Setting(item)) = self.pressed { Some(item) } else { None };
-                let phone = match (&self.store.pairing, self.confirm_forget) {
+                let phone = match (&self.store.pairing, self.confirm) {
                     (None, _) => Phone::Unpaired,
-                    (Some(_), false) => Phone::Paired,
-                    (Some(_), true) => Phone::Confirm,
+                    (Some(_), Some(Target::Setting(Item::Phone))) => Phone::Confirm,
+                    (Some(_), _) => Phone::Paired,
                 };
-                settings::draw(s, self.store.settings, phone, self.storage_failed, pressed);
+                settings::draw(s, self.store.settings, phone, self.storage_failed, pressed!(Target::Setting));
             }
         }
     }
 
+    /// After [`App::take_progress`]: a whole screen every second would cost battery and could flicker.
+    pub fn draw_progress(&mut self, s: &mut impl Surface, now: u32) {
+        self.shown_second = self.player.position(now);
+        music::draw_progress(s, &self.player, now);
+    }
+
     fn target_at(&self, x: i32, y: i32) -> Option<Target> {
+        if self.screen != Screen::Launcher && is_header(y) {
+            return Some(Target::Back);
+        }
         match self.screen {
-            Screen::Launcher => launcher::entry_at(x, y).map(Target::Open),
+            Screen::Launcher => launcher::touch_at(x, y).map(Target::Home),
             Screen::Pairing => pairing::key_at(x, y).map(Target::Key),
-            Screen::Music => music::button_at(x, y).map(Target::Music),
+            Screen::Music(_) => music::button_at(x, y)
+                .filter(|&button| button != music::Button::Volume || self.player.level().is_some())
+                .map(Target::Music),
+            Screen::Volume(_) => music::step_at(x, y).map(Target::Volume),
             Screen::Messages => self.chats.chat_at(x, y).map(Target::Chat),
-            Screen::Chat => (self.chats.can_reply() && chats::REPLY.contains(x, y)).then_some(Target::Reply),
+            Screen::Chat => self.chats.way_at(x, y).map(Target::Way),
             Screen::Replies => self.chats.reply_at(x, y).map(Target::Answer),
-            Screen::Map => None,
+            Screen::Write => keyboard::key_at(&self.draft, x, y).map(Target::Letter),
+            Screen::Map => (self.map.is_trip() && map::END.contains(x, y)).then_some(Target::EndTrip),
             Screen::Settings => settings::item_at(x, y).map(Target::Setting),
         }
     }
@@ -265,13 +426,17 @@ impl App {
         self.pressed = target;
     }
 
-    fn tap(&mut self, target: Target) {
-        let confirmed = core::mem::take(&mut self.confirm_forget);
+    fn tap(&mut self, target: Target, now: u32) {
+        let confirmed = self.confirm.take() == Some(target);
         match target {
-            Target::Open(Screen::Music | Screen::Messages | Screen::Map) if self.store.pairing.is_none() => {
-                self.open(Screen::Pairing);
+            Target::Back => self.back(),
+            Target::Home(Touch::Settings) => self.open(Screen::Settings),
+            Target::Home(touch) => {
+                if let Touch::Icon(screen) = touch {
+                    self.marked = screen;
+                }
+                self.open(if self.store.pairing.is_none() { Screen::Pairing } else { self.marked });
             }
-            Target::Open(screen) => self.open(screen),
             Target::Key(key) => {
                 if let Some(key) = self.entry.press(key) {
                     self.link.stop();
@@ -280,33 +445,55 @@ impl App {
                     self.open(Screen::Launcher);
                 }
             }
-            Target::Music(button) => self.link.command(self.player.action(button)),
+            Target::Music(button) => match self.player.action(button) {
+                Some(action) => self.link.command(action),
+                None => self.open(Screen::Volume(self.player.id())),
+            },
+            Target::Volume(step) => self.change_volume(if step == music::Step::More { 1 } else { -1 }, now),
             Target::Chat(chat) => {
                 self.chats.open(chat);
+                if self.draft.chat != chat {
+                    self.draft = Draft::new(chat);
+                }
                 self.open(Screen::Chat);
             }
-            Target::Reply => self.open(Screen::Replies),
+            Target::Way(Way::Quick) => self.open(Screen::Replies),
+            Target::Way(Way::Write) => self.open(Screen::Write),
             Target::Answer(index) => {
                 if let Some(reply) = self.chats.reply(index) {
                     self.link.command(reply);
                 }
                 self.open(Screen::Chat);
             }
+            Target::Letter(keyboard::Key::Send) => self.send_draft(),
+            Target::Letter(key) => self.draft.press(key, now),
+            Target::EndTrip if confirmed => self.link.command(Action::EndTrip),
+            Target::EndTrip => self.confirm = Some(target),
             Target::Setting(Item::Vibrate) => self.set(|s| s.vibrate = !s.vibrate),
             Target::Setting(Item::StayOn) => self.set(|s| s.stay_on = !s.stay_on),
             Target::Setting(Item::Phone) => match (self.store.pairing.is_some(), confirmed) {
                 (false, _) => self.open(Screen::Pairing),
-                (true, false) => self.confirm_forget = true,
+                (true, false) => self.confirm = Some(target),
                 (true, true) => {
                     self.link.stop();
                     self.store.pairing = None;
-                    self.player = Player::new();
+                    self.player = Player::new(self.player.id());
                     self.chats = Chats::new();
+                    self.draft = Draft::new(0);
                     self.save_due = true;
                 }
             },
         }
         self.dirty = true;
+    }
+
+    fn send_draft(&mut self) {
+        let text = Text::of(self.draft.text());
+        if text.as_str().is_empty() || self.chat_gone || self.link.status() != Status::Ready {
+            return;
+        }
+        self.link.command(Action::Reply { chat: self.draft.chat, text });
+        self.open(Screen::Chat);
     }
 
     fn set(&mut self, change: impl FnOnce(&mut store::Settings)) {
@@ -318,12 +505,18 @@ impl App {
         self.screen = screen;
         self.map = Map::new();
         self.entry = Entry::new(); // half a code must not wait on a watch that lies around
-        self.confirm_forget = false;
+        self.confirm = None;
+        self.chat_gone = false;
         self.dirty = true;
         self.link.show(match screen {
-            Screen::Music => Topic::Music(PlayerId::Spotify),
+            Screen::Music(player) | Screen::Volume(player) => {
+                if self.player.id() != player {
+                    self.player = Player::new(player);
+                }
+                Topic::Music(player)
+            }
             Screen::Messages => Topic::Messages,
-            Screen::Chat | Screen::Replies => Topic::Chat(self.chats.current()),
+            Screen::Chat | Screen::Replies | Screen::Write => Topic::Chat(self.chats.current()),
             Screen::Map => Topic::Map,
             Screen::Launcher | Screen::Pairing | Screen::Settings => Topic::None,
         });
@@ -339,10 +532,12 @@ mod tests {
     use super::*;
     use crate::link::tests::Phone as Peer;
     use cmflab_protocol::{
-        Action, ChatLine, Control, Directions, Navigation, PairingCode, PairingKey, Playback, PlayerState, Replies,
-        Text,
+        AckResult, Action, ChatLine, Control, Directions, Navigation, PairingCode, PairingKey, Playback, PlayerState,
+        Replies, Text,
     };
 
+    const SPOTIFY: PlayerId = PlayerId::Spotify;
+    const MUSIC: Screen = Screen::Music(SPOTIFY);
     const CODE: &str = "123456789012345678901235";
 
     fn key() -> PairingKey {
@@ -369,7 +564,7 @@ mod tests {
     /// Paired by typing the code, saved.
     fn paired() -> App {
         let mut app = App::new(Some(&[]));
-        tap(&mut app, launcher::centre_of(Screen::Music));
+        tap(&mut app, launcher::centre_of(MUSIC));
         assert_eq!(app.screen(), Screen::Pairing);
         for digit in CODE.bytes() {
             tap(&mut app, pairing::centre_of(Key::Digit(digit - b'0')));
@@ -383,7 +578,7 @@ mod tests {
         save(&mut app);
         let (welcome, mut phone) = Peer::welcome(&key(), &send(&mut app).unwrap());
         app.receive(welcome.as_bytes(), 0);
-        tap(&mut app, launcher::centre_of(Screen::Music));
+        tap(&mut app, launcher::centre_of(MUSIC));
         assert_eq!(
             Message::decode(phone.hear(send(&mut app)).as_bytes()),
             Ok(Message::Sync(Topic::Music(PlayerId::Spotify)))
@@ -392,7 +587,11 @@ mod tests {
             playback: Playback::Playing,
             title: "Title",
             artist: "Artist",
-            ..PlayerState::none(PlayerId::Spotify)
+            volume: Some(40),
+            speed: 10,
+            position: 84,
+            duration: 210,
+            ..PlayerState::none(SPOTIFY)
         };
         app.receive(phone.say(Message::Player(state)).as_bytes(), 0);
         assert!(app.take_tap());
@@ -457,7 +656,7 @@ mod tests {
     #[test]
     fn a_reply_goes_to_the_open_chat_with_the_text_on_the_screen() {
         let (mut app, mut phone) = chatting();
-        tap(&mut app, (cmf_wp2_ui::C, chats::REPLY.y));
+        tap(&mut app, chats::tests::way_centre(Way::Quick));
         assert_eq!(app.screen(), Screen::Replies);
         assert!(app.next_frame(0).is_none(), "still the same chat");
         tap(&mut app, chats::tests::row_centre(1));
@@ -467,10 +666,109 @@ mod tests {
         assert!(app.next_frame(0).is_none(), "once");
     }
 
+    const fn letter(index: usize) -> keyboard::Key {
+        keyboard::Key::Character(index)
+    }
+
+    /// Taps keys of the keypad at `now`.
+    fn write(app: &mut App, keys: &[keyboard::Key], now: u32) {
+        for &key in keys {
+            let (x, y) = keyboard::centre_of(key);
+            app.input(Input::Down(x, y), now);
+            app.input(Input::Up, now);
+        }
+    }
+
+    /// "Ok" is written, not sent.
+    fn writing() -> (App, Peer) {
+        let (mut app, phone) = chatting();
+        tap(&mut app, chats::tests::way_centre(Way::Write));
+        assert_eq!(app.screen(), Screen::Write);
+        assert!(app.next_frame(0).is_none(), "still the same chat");
+        write(&mut app, &[letter(4), letter(4), letter(4), letter(3), letter(3)], 0);
+        assert_eq!(app.draft.text(), "Ok");
+        (app, phone)
+    }
+
+    fn reply_command(phone: &mut Peer, app: &mut App) -> u16 {
+        let action = Action::Reply { chat: 40, text: Text::of("Ok") };
+        match Message::decode(phone.hear(send(app)).as_bytes()) {
+            Ok(Message::Command { id, action: sent }) if sent == action => id,
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_typed_reply_is_sent_once_and_kept_until_the_messenger_has_it() {
+        let (mut app, mut phone) = writing();
+        write(&mut app, &[keyboard::Key::Send], 0);
+        assert_eq!(app.screen(), Screen::Chat);
+        let id = reply_command(&mut phone, &mut app);
+        assert!(app.next_frame(0).is_none(), "once");
+        assert_eq!(app.draft.text(), "Ok");
+        app.receive(phone.say(Message::Ack { id, result: AckResult::Done }).as_bytes(), 0);
+        assert_eq!(app.draft.text(), "");
+    }
+
+    #[test]
+    fn a_reply_that_failed_can_be_sent_again_without_typing() {
+        let (mut app, mut phone) = writing();
+        write(&mut app, &[keyboard::Key::Send], 0);
+        let id = reply_command(&mut phone, &mut app);
+        app.receive(phone.say(Message::Ack { id, result: AckResult::Failed }).as_bytes(), 0);
+        tap(&mut app, chats::tests::way_centre(Way::Write));
+        assert_eq!(app.draft.text(), "Ok");
+        write(&mut app, &[keyboard::Key::Send], 0);
+        assert!(reply_command(&mut phone, &mut app) > id);
+    }
+
+    #[test]
+    fn nothing_empty_is_sent() {
+        let (mut app, _) = chatting();
+        tap(&mut app, chats::tests::way_centre(Way::Write));
+        write(&mut app, &[keyboard::Key::Space, keyboard::Key::Send], 0);
+        assert_eq!(app.screen(), Screen::Write);
+        assert!(app.next_frame(0).is_none());
+    }
+
+    #[test]
+    fn a_draft_waits_for_its_chat_and_does_not_reach_another() {
+        let (mut app, _) = writing();
+        app.input(Input::Back, 0);
+        assert_eq!(app.screen(), Screen::Chat);
+        app.input(Input::Back, 0);
+        tap(&mut app, chats::tests::row_centre(0));
+        assert_eq!(app.draft.text(), "Ok");
+        app.input(Input::Back, 0);
+        tap(&mut app, chats::tests::row_centre(1));
+        assert_eq!((app.draft.chat, app.draft.text()), (41, ""));
+    }
+
+    #[test]
+    fn a_chat_that_goes_while_the_user_writes_is_said_there() {
+        let (mut app, mut phone) = writing();
+        app.receive(phone.say(Message::ChatGone { chat: 40 }).as_bytes(), 0);
+        assert_eq!((app.screen(), app.draft.text()), (Screen::Write, "Ok"));
+        write(&mut app, &[keyboard::Key::Send], 0);
+        assert!(app.next_frame(0).is_none());
+        app.input(Input::Back, 0);
+        assert_eq!(app.screen(), Screen::Messages);
+    }
+
+    #[test]
+    fn the_app_wakes_up_when_a_letter_is_final() {
+        let (mut app, _) = writing();
+        app.take_dirty();
+        let wait = app.sleep(0);
+        assert!(wait > 0 && wait < 2000);
+        assert!(app.next_frame(wait).is_none());
+        assert!(app.take_dirty());
+    }
+
     #[test]
     fn a_chat_that_is_gone_closes() {
         let (mut app, mut phone) = chatting();
-        tap(&mut app, (cmf_wp2_ui::C, chats::REPLY.y));
+        tap(&mut app, chats::tests::way_centre(Way::Quick));
         app.receive(phone.say(Message::ChatGone { chat: 40 }).as_bytes(), 0);
         assert_eq!(app.screen(), Screen::Messages);
     }
@@ -509,12 +807,149 @@ mod tests {
     }
 
     #[test]
+    fn ending_a_trip_takes_two_taps() {
+        let (mut app, mut phone) = playing();
+        app.input(Input::Back, 0);
+        tap(&mut app, launcher::centre_of(Screen::Map));
+        phone.hear(send(&mut app));
+        let end = (map::END.x, map::END.y);
+        tap(&mut app, end);
+        assert!(app.confirm.is_none(), "there is no trip yet");
+        let directions = |state| Message::Directions(Directions { state, street: "Via Roma", ..Directions::default() });
+        app.receive(phone.say(directions(Navigation::Underway)).as_bytes(), 0);
+        tap(&mut app, end);
+        assert!(app.next_frame(0).is_none());
+        app.receive(phone.say(directions(Navigation::Underway)).as_bytes(), 0);
+        tap(&mut app, end);
+        assert_eq!(
+            Message::decode(phone.hear(send(&mut app)).as_bytes()),
+            Ok(Message::Command { id: 1, action: Action::EndTrip })
+        );
+        tap(&mut app, end);
+        app.receive(phone.say(directions(Navigation::Idle)).as_bytes(), 0);
+        app.receive(phone.say(directions(Navigation::Underway)).as_bytes(), 0);
+        tap(&mut app, end);
+        assert!(app.next_frame(0).is_none(), "another trip needs its own two taps");
+    }
+
+    #[test]
+    fn the_crown_marks_what_the_button_opens() {
+        let (mut app, mut phone) = playing();
+        app.input(Input::Back, 0);
+        assert_eq!(app.marked, MUSIC, "what was open last");
+        app.take_dirty();
+        app.input(Input::Turn(1), 0);
+        assert!(app.take_dirty());
+        tap(&mut app, launcher::OPEN_CENTRE);
+        assert_eq!(app.screen(), Screen::Music(PlayerId::Metrolist));
+        assert_eq!(
+            Message::decode(phone.hear(send(&mut app)).as_bytes()),
+            Ok(Message::Sync(Topic::Music(PlayerId::Metrolist)))
+        );
+        assert!(!app.player.has_track(), "the other player's track is not shown here");
+    }
+
+    #[test]
+    fn the_crown_changes_the_volume_with_one_command() {
+        let (mut app, mut phone) = playing();
+        for now in [0, 20, 40] {
+            app.input(Input::Turn(1), now);
+        }
+        assert_eq!(app.screen(), Screen::Volume(SPOTIFY));
+        assert!(app.next_frame(40).is_none(), "the crown may go on");
+        let wait = app.sleep(40);
+        let sent = phone.hear(app.next_frame(40 + wait));
+        app.sent(Sent::Queued, 40 + wait);
+        assert_eq!(
+            Message::decode(sent.as_bytes()),
+            Ok(Message::Command { id: 1, action: Action::Volume(SPOTIFY, 55) })
+        );
+        assert!(app.next_frame(1000).is_none());
+        app.input(Input::Back, 1000);
+        assert_eq!(app.screen(), MUSIC);
+    }
+
+    #[test]
+    fn the_volume_has_buttons_for_those_who_do_not_find_the_crown() {
+        let (mut app, _) = playing();
+        tap(&mut app, music::centre_of(music::Button::Volume));
+        assert_eq!(app.screen(), Screen::Volume(SPOTIFY));
+        for step in [music::Step::Less, music::Step::Less, music::Step::More] {
+            tap(&mut app, music::step_centre(step));
+        }
+        assert_eq!(app.player.level(), Some(35));
+    }
+
+    #[test]
+    fn a_player_without_volume_has_no_way_to_it() {
+        let (mut app, mut phone) = playing();
+        let state = PlayerState { playback: Playback::Playing, ..PlayerState::none(SPOTIFY) };
+        app.receive(phone.say(Message::Player(state)).as_bytes(), 0);
+        tap(&mut app, music::centre_of(music::Button::Volume));
+        app.input(Input::Turn(1), 0);
+        assert_eq!(app.screen(), MUSIC);
+    }
+
+    #[test]
+    fn only_the_position_is_drawn_every_second() {
+        let (mut app, _) = playing();
+        let mut screen = cmf_wp2_ui::Count::default();
+        assert!(app.take_dirty());
+        app.draw(&mut screen, 0);
+        assert!(!app.take_dirty() && !app.take_progress(999));
+        assert_eq!(app.sleep(0), 1000);
+        assert!(app.take_progress(1000));
+        app.draw_progress(&mut screen, 1000);
+        assert!(!app.take_progress(1000));
+        app.input(Input::Hidden, 0);
+        assert!(!app.take_progress(9000));
+    }
+
+    #[test]
+    fn the_first_screen_follows_the_clock() {
+        let clock = |minute, second| Some(Clock { hour: 9, minute, second });
+        let mut app = App::new(Some(&[]));
+        app.take_dirty();
+        app.set_clock(clock(40, 0));
+        assert!(!app.take_dirty(), "the loader shows it");
+        app.set_own_time(true);
+        app.set_clock(clock(41, 0));
+        assert!(app.take_dirty());
+        app.set_clock(clock(41, 50));
+        assert!(!app.take_dirty());
+        assert_eq!(app.sleep(0), 10_000);
+        app.set_clock(clock(42, 0));
+        assert!(app.take_dirty());
+        app.open(Screen::Settings);
+        app.take_dirty();
+        app.set_clock(clock(43, 0));
+        assert!(!app.take_dirty(), "no time is shown there");
+        assert_eq!(app.sleep(0), u32::MAX);
+    }
+
+    #[test]
+    fn a_time_of_arrival_can_be_tomorrow() {
+        let mut text = Text::new();
+        Clock { hour: 23, minute: 50, second: 0 }.after(75).write(&mut text);
+        assert_eq!(text.as_str(), "01:05");
+    }
+
+    #[test]
+    fn the_header_leads_back() {
+        let (mut app, _) = playing();
+        tap(&mut app, (233, 40));
+        assert_eq!(app.screen(), Screen::Launcher);
+        tap(&mut app, (233, 40));
+        assert!(!app.is_over(), "the first screen has no header");
+    }
+
+    #[test]
     fn moving_away_or_swiping_back_is_not_a_tap() {
         let (mut app, _) = playing();
         let (x, y) = music::centre_of(music::Button::Next);
         app.input(Input::Down(x, y), 0);
         app.input(Input::Move(x + 1, y), 0);
-        app.input(Input::Move(233, 60), 0);
+        app.input(Input::Move(233, 80), 0);
         app.input(Input::Move(x, y), 0);
         app.input(Input::Up, 0);
         assert!(app.next_frame(0).is_none());

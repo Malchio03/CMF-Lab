@@ -6,17 +6,22 @@
 
 pub mod app;
 mod chats;
+#[rustfmt::skip]
+mod glyphs;
+mod keyboard;
 mod launcher;
 pub mod link;
 mod map;
 mod music;
+mod paint;
 mod pairing;
 mod settings;
 mod store;
 mod ui;
+mod words;
 
-use app::{App, Input};
-use cmf_wp2_app::{Api, BUTTON, MSG_MAX, PAUSE, RESUME, TOUCH_DOWN, TOUCH_MOVE, TOUCH_UP};
+use app::{App, Clock, Input};
+use cmf_wp2_app::{Api, BUTTON, CROWN, MSG_MAX, PAUSE, RESUME, TOUCH_DOWN, TOUCH_MOVE, TOUCH_UP};
 use cmf_wp2_ui::haptic::{self, Motor};
 use link::Sent;
 
@@ -32,6 +37,8 @@ pub fn run(api: &'static Api) -> i32 {
     let mut buf = [0; store::LEN];
     let stored = usize::try_from(api.load(&mut buf)).ok();
     let mut app = App::new(stored.map(|len| &buf[..len]));
+    // The design has its own place for the time. An older loader, and the simulator, keep theirs above it.
+    app.set_own_time(api.status_bar(false) == 0);
     let mut motor = Motor::new(api);
     let mut stay_on = false;
 
@@ -58,8 +65,13 @@ pub fn run(api: &'static Api) -> i32 {
         if app.take_tap() {
             motor.play(haptic::TICK);
         }
+        app.set_clock(api.time().map(|t| Clock { hour: t.hour, minute: t.minute, second: t.second }));
+        let now = api.now();
         if app.take_dirty() {
-            app.draw(&mut &*api);
+            app.draw(&mut &*api, now);
+            api.show();
+        } else if app.take_progress(now) {
+            app.draw_progress(&mut &*api, now);
             api.show();
         }
 
@@ -72,6 +84,7 @@ pub fn run(api: &'static Api) -> i32 {
             TOUCH_MOVE => Input::Move(x, y),
             TOUCH_UP => Input::Up,
             BUTTON => Input::Back,
+            CROWN => Input::Turn(event.delta.into()),
             PAUSE => {
                 motor.off();
                 Input::Hidden

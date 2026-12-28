@@ -50,8 +50,27 @@ impl<const N: usize> Text<N> {
         self.len += text.len();
     }
 
+    /// Takes the last character away.
+    pub fn pop(&mut self) {
+        self.len = self.as_str().char_indices().next_back().map_or(0, |(at, _)| at);
+    }
+
     pub fn as_str(&self) -> &str {
         // `push` only stores whole characters, so this cannot fail.
         core::str::from_utf8(&self.bytes[..self.len]).unwrap_or_default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pop_takes_a_whole_character() {
+        let mut text = Text::<8>::of("sìx");
+        for left in ["sì", "s", "", ""] {
+            text.pop();
+            assert_eq!(text.as_str(), left);
+        }
     }
 }

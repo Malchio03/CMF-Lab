@@ -1,7 +1,9 @@
 """Runs the watch app in the SDK's simulator, with Python playing the phone. Used by tests/test_*.py."""
 
 import json
+import os
 import pathlib
+import shutil
 import socket
 import subprocess
 import sys
@@ -15,19 +17,39 @@ import cmflab  # noqa: E402
 from fake_phone import Pairing, Phone  # noqa: E402
 
 CODE = cmflab.with_check_digits("1234567890123456789012")
-# Centres of what the tests tap: watch/app/src/{launcher,pairing,music,chats,settings}.rs
+# Centres of what the tests tap: watch/app/src/{pairing,launcher,music,settings,chats,map,keyboard}.rs
 KEYS = {str(d): (133 + 100 * ((d - 1) % 3), 168 + 70 * ((d - 1) // 3)) for d in range(1, 10)} | {"0": (233, 378)}
 PLACES = {
-    "music": (233, 134), "messages": (233, 204), "map": (233, 274), "settings": (233, 344),
-    "previous": (105, 280), "play": (233, 280), "next": (361, 280),
-    "phone": (233, 312),
-    "row 1": (233, 126), "row 2": (233, 204), "row 3": (233, 282), "row 4": (233, 360), "reply": (233, 392),
+    "messages": (149, 134), "music": (317, 134), "metrolist": (149, 270), "map": (317, 270), "open": (233, 392), "settings": (233, 440),
+    "previous": (110, 304), "play": (233, 304), "next": (356, 304), "volume": (233, 392), "less": (143, 304), "more": (323, 304),
+    "phone": (233, 294),
+    "row 1": (233, 114), "row 2": (233, 192), "row 3": (233, 270), "row 4": (233, 348), "quick": (159, 388), "write": (307, 388),
+    "end": (233, 401),
+    "page": (99, 348), "space": (233, 348), "delete": (367, 348), "send": (233, 408),
 }
+LETTERS = ["abcà", "defèé", "ghiì", "jkl", "mnoò", "pqr", "stuù", "vwx", "yz"]
+AGAIN = 950    # ms after which the same key starts a new letter
 
 
 def tap(place):
     x, y = KEYS.get(place) or PLACES[place]
     return f"t {x} {y} 40; wait 90"
+
+
+def written(text):
+    """Taps that write lower-case words on the keypad."""
+    steps, before = [], None
+    for character in text:
+        key = None if character == " " else next(i for i, letters in enumerate(LETTERS) if character in letters)
+        if key is None:
+            steps.append(tap("space"))
+        else:
+            if key == before:
+                steps.append(f"wait {AGAIN}")
+            x, y = 107 + 126 * (key % 3), 177 + 57 * (key // 3)
+            steps += [f"t {x} {y} 40; wait 90"] * (LETTERS[key].index(character) + 1)
+        before = key
+    return "; ".join(steps)
 
 
 def typed(code):
@@ -69,6 +91,9 @@ class Watch:
     def finish(self):
         output, _ = self.process.communicate(timeout=60)
         assert self.process.returncode == 0, output.decode()
+        if target := os.environ.get("SHOTS"):    # a folder, for those who want to look at them
+            for shot in self.folder.glob("frames/*.png"):
+                shutil.copy(shot, target)
         return [json.loads(line) for line in (self.folder / "frames/log.jsonl").read_text().splitlines()]
 
 

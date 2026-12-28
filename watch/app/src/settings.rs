@@ -1,8 +1,11 @@
 //! Settings, and pairing or forgetting the phone.
 
+use crate::glyphs::BODY;
+use crate::paint::Ink;
 use crate::store::Settings;
-use crate::ui::{ACCENT, MUTED, Pill, WARNING, clear, line};
-use cmf_wp2_ui::Surface;
+use crate::ui::{ACCENT, Area, Look, MUTED, TEXT, WARNING, clear, heading, line};
+use crate::words;
+use cmf_wp2_ui::{C, Surface};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Item {
@@ -23,38 +26,43 @@ pub enum Phone {
     Confirm,
 }
 
-fn pill(row: usize) -> Pill {
-    Pill { y: 156 + 78 * row as i32, w: 360, h: 66 }
+fn area(row: usize) -> Area {
+    Area { x: C, y: 134 + 80 * row as i32, w: 360, h: 66 }
 }
 
 pub fn item_at(x: i32, y: i32) -> Option<Item> {
-    (0..ITEMS.len()).find(|&row| pill(row).contains(x, y)).map(|row| ITEMS[row])
+    (0..ITEMS.len()).find(|&row| area(row).contains(x, y)).map(|row| ITEMS[row])
 }
 
 pub fn draw(s: &mut impl Surface, settings: Settings, phone: Phone, storage_failed: bool, pressed: Option<Item>) {
     clear(s);
-    line(s, 72, "Settings", 240, ACCENT);
-    let on_off = |on: bool| if on { "On" } else { "Off" };
+    heading(s, words::SETTINGS, TEXT);
     for (row, item) in ITEMS.into_iter().enumerate() {
-        let (label, value) = match (item, phone) {
-            (Item::Vibrate, _) => ("Vibrate on tap", on_off(settings.vibrate)),
-            (Item::StayOn, _) => ("Keep screen on", on_off(settings.stay_on)),
-            (Item::Phone, Phone::Unpaired) => ("Pair a phone", ""),
-            (Item::Phone, Phone::Paired) => ("Forget the phone", ""),
-            (Item::Phone, Phone::Confirm) => ("Tap again to forget", ""),
+        let (label, on) = match (item, phone) {
+            (Item::Vibrate, _) => (words::VIBRATE, Some(settings.vibrate)),
+            (Item::StayOn, _) => (words::STAY_ON, Some(settings.stay_on)),
+            (Item::Phone, Phone::Unpaired) => (words::PAIR_PHONE, None),
+            (Item::Phone, Phone::Paired) => (words::FORGET_PHONE, None),
+            (Item::Phone, Phone::Confirm) => (words::FORGET_AGAIN, None),
         };
-        pill(row).draw(s, label, value, pressed == Some(item));
+        let (area, is_pressed) = (area(row), pressed == Some(item));
+        let Some(on) = on else {
+            let look = if phone == Phone::Confirm { Look::Final } else { Look::Plain };
+            area.pill(s, label, look, is_pressed);
+            continue;
+        };
+        let Ink(text, fill) = area.fill(s, Look::Plain, area.h / 2, is_pressed);
+        BODY.draw(s, C - area.w / 2 + 32, area.y, label, Ink(text, fill));
+        let (value, colour) = if on { (words::ON, ACCENT) } else { (words::OFF, MUTED) };
+        BODY.draw(s, C + area.w / 2 - 32 - BODY.width(value), area.y, value, Ink(colour, fill));
     }
-    if storage_failed {
-        line(s, 370, "The watch cannot save", 280, WARNING);
-    } else {
-        line(s, 370, concat!("Version ", env!("CARGO_PKG_VERSION")), 280, MUTED);
-    }
+    let (text, colour) = if storage_failed { (words::NO_STORAGE, WARNING) } else { (words::VERSION, MUTED) };
+    line(s, 372, text, 280, colour);
 }
 
 #[cfg(test)]
 pub(crate) fn centre_of(item: Item) -> (i32, i32) {
-    (cmf_wp2_ui::C, pill(ITEMS.iter().position(|i| *i == item).unwrap()).y)
+    (C, area(ITEMS.iter().position(|i| *i == item).unwrap()).y)
 }
 
 #[cfg(test)]

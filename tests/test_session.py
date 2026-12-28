@@ -1,12 +1,11 @@
-"""Pairing, music and lost connections, with the real app in the simulator."""
+"""Whole ways through the real app in the simulator."""
 
-import os
 import pathlib
 import tempfile
 import time
 import unittest
 
-from tests.simulator import CODE, Peer, Watch, cmflab, new_phone, tap, typed
+from tests.simulator import CODE, Peer, Watch, cmflab, new_phone, tap, typed, written
 
 PAIR = f"wait 200; {tap('music')}; {typed(CODE)}; wait 1200; "
 
@@ -36,12 +35,46 @@ class SessionTest(unittest.TestCase):
         self.assertNotIn(b"First Light", air)
 
     def test_a_reply_goes_to_the_chat_on_the_screen(self):
-        script = PAIR + f"{tap('messages')}; wait 600; shot list; {tap('row 2')}; wait 600; shot chat; {tap('reply')}; wait 300; shot replies; {tap('row 3')}; wait 600; shot sent; b; wait 300"
+        script = PAIR + f"{tap('messages')}; wait 600; shot list; {tap('row 2')}; wait 600; shot chat; {tap('quick')}; wait 300; shot replies; {tap('row 3')}; wait 600; shot sent; b; wait 300"
         watch = self.watch(script, fresh=True)
         phone = new_phone(self.folder)
         Peer(watch.port, phone)
         watch.finish()
         self.assertEqual(phone.sent, [("Gruppo di prova", "Arrivo tra 5 minuti")])
+
+    def test_a_reply_can_be_typed(self):
+        script = PAIR + (f"{tap('messages')}; wait 600; {tap('row 1')}; wait 600; {tap('write')}; wait 300; {written('sì arrivo')}; shot written; "
+                         f"wait 1000; {tap('page')}; {tap('page')}; shot digits; {tap('send')}; wait 600; shot sent; b; wait 300")
+        watch = self.watch(script, fresh=True)
+        phone = new_phone(self.folder)
+        Peer(watch.port, phone)
+        watch.finish()
+        self.assertEqual(phone.sent, [("Zoë", "Sì arrivo")])
+
+    def test_the_crown_sets_the_volume_once(self):
+        watch = self.watch(PAIR + f"{tap('music')}; wait 600; c 6; wait 700; shot volume; {tap('less')}; wait 700; b; wait 300", fresh=True)
+        phone = new_phone(self.folder)
+        peer = Peer(watch.port, phone)
+        watch.finish()
+        levels = [m[5] for m in peer.heard if m[0] == cmflab.COMMAND]
+        self.assertEqual(levels, [70, 65])
+        self.assertEqual(phone.volume, 65)
+
+    def test_each_player_gets_its_own_commands(self):
+        script = PAIR + f"{tap('metrolist')}; wait 600; {tap('play')}; wait 600; shot metrolist; b; wait 200; {tap('music')}; wait 600; {tap('play')}; wait 600"
+        watch = self.watch(script, fresh=True)
+        phone = new_phone(self.folder)
+        Peer(watch.port, phone)
+        watch.finish()
+        self.assertEqual({name: player.playing for name, player in phone.players.items()}, {"spotify": False, "metrolist": True})
+
+    def test_a_trip_ends_after_two_taps(self):
+        watch = self.watch(PAIR + f"{tap('map')}; wait 600; {tap('end')}; wait 500; shot asked; {tap('end')}; wait 600; shot ended", fresh=True)
+        phone = new_phone(self.folder)
+        peer = Peer(watch.port, phone)
+        watch.finish()
+        self.assertEqual(peer.commands(), [cmflab.ACTIONS["end_trip"]])
+        self.assertFalse(phone.travelling)
 
     def test_the_map_follows_the_user(self):
         watch = self.watch(PAIR + f"{tap('map')}; wait 600; shot start; wait 1500; shot turned; wait 1500; shot arrived; b; wait 300", fresh=True)
@@ -58,9 +91,6 @@ class SessionTest(unittest.TestCase):
         self.assertEqual(peer.heard[-1][:2], bytes([cmflab.SYNC, cmflab.TOPICS["none"]]), "back in the launcher")
         shots = {name: (pathlib.Path(self.folder) / f"frames/{name}.png").read_bytes() for name in ("start", "turned", "arrived")}
         self.assertEqual(len(set(shots.values())), 3)
-        if folder := os.environ.get("SHOTS"):    # to look at them
-            for name, shot in shots.items():
-                (pathlib.Path(folder) / f"map-{name}.png").write_bytes(shot)
 
     def test_a_wrong_code_never_connects(self):
         watch = self.watch(PAIR + "wait 500", fresh=True)

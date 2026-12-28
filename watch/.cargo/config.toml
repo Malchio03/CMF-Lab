@@ -5,4 +5,6 @@ rustflags = [
     "-C", "link-arg=-Tapp.ld",
     "-C", "link-arg=--emit-relocs",
     "-C", "target-feature=+no-movt",
+    # SHA-256 only runs when a session starts: 6 KiB less for its unrolled loop.
+    "--cfg", 'sha2_backend_soft="compact"',
 ]

@@ -35,7 +35,7 @@ CHATS = {
 }
 # A walk north through a made-up town, 20 m at a time: the street turns right after 120 m. Lines as in the protocol.
 STEP, CORNER, GOAL = 20, 120, 200
-METRES = 1.5  # in a unit of the map
+METRES = 2  # in a unit of the map
 
 
 PLAYERS = {number: name for name, number in cmflab.PLAYERS.items()}
@@ -155,7 +155,7 @@ class Phone:
 
         def line(route, *points):
             """Points in metres from the user, x to the right and y upwards."""
-            points = [[max(-116, min(116, round(x / METRES))), max(-101, min(40, round(-y / METRES)))] for x, y in points]
+            points = [[max(-116, min(116, round(x / METRES))), max(-47, min(14, round(-y / METRES)))] for x, y in points]
             return {"route": route, "points": points}
 
         if corner > 0:

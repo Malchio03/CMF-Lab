@@ -1,7 +1,10 @@
 //! Typing the 24 digits that the phone shows.
 
-use crate::ui::{ACCENT, BACKGROUND, BUTTON, MUTED, TEXT, WARNING, clear, line};
-use cmf_wp2_ui::{C, ONE, Surface, draw as shape, font};
+use crate::glyphs::{BODY, DELETE};
+use crate::paint::Ink;
+use crate::ui::{ACCENT, Area, BACKGROUND, Look, MUTED, TEXT, WARNING, clear, heading};
+use crate::words;
+use cmf_wp2_ui::{C, Surface};
 use cmflab_protocol::{CODE_LEN, PairingCode, PairingKey};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -63,24 +66,20 @@ pub fn key_at(x: i32, y: i32) -> Option<Key> {
 pub fn draw(s: &mut impl Surface, entry: &Entry, pressed: Option<Key>) {
     clear(s);
     // The entry is only ever full while it is wrong: a right code leaves this screen.
-    let (hint, colour) =
-        if entry.is_full() { ("Wrong digit, check them", WARNING) } else { ("Code from the phone", MUTED) };
-    line(s, 48, hint, 260, colour);
+    let (title, colour) = if entry.is_full() { (words::WRONG_CODE, WARNING) } else { (words::CODE, TEXT) };
+    heading(s, title, colour);
     for half in 0..2 {
-        code_line(s, 80 + 26 * half as i32, entry, half * CODE_LEN / 2);
+        code_line(s, 82 + 27 * half as i32, entry, half * CODE_LEN / 2);
     }
     for (key, x, y) in keys() {
-        let fill = if pressed == Some(key) { BUTTON.mix(TEXT, ONE / 4) } else { BUTTON };
-        shape::rrect(s, x - KEY_W / 2, y - KEY_H / 2, KEY_W, KEY_H, KEY_H / 2, fill, BACKGROUND);
-        let digit;
-        let label = match key {
+        let ink = Area { x, y, w: KEY_W, h: KEY_H }.fill(s, Look::Plain, KEY_H / 2, pressed == Some(key));
+        match key {
             Key::Digit(n) => {
-                digit = [b'0' + n];
-                core::str::from_utf8(&digit).unwrap_or_default()
+                let digit = [b'0' + n];
+                BODY.centred(s, x, y, core::str::from_utf8(&digit).unwrap_or_default(), ink);
             }
-            Key::Delete => "Del",
-        };
-        font::centre(s, x, y - font::HEIGHT / 2 + 2, label, TEXT.rgb565());
+            Key::Delete => DELETE.centred(s, x, y, ink),
+        }
     }
 }
 
@@ -96,7 +95,7 @@ fn code_line(s: &mut impl Surface, y: i32, entry: &Entry, from: usize) {
         } else {
             ("-", if at == entry.len { ACCENT } else { MUTED })
         };
-        font::centre(s, x + STEP / 2, y, text, colour.rgb565());
+        BODY.centred(s, x + STEP / 2, y, text, Ink(colour, BACKGROUND));
         x += STEP + if at % 4 == 3 { GAP } else { 0 };
     }
 }
