@@ -1,5 +1,11 @@
 package dev.cmflab.companion
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Shader
 import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.MediaSession
@@ -13,7 +19,7 @@ import org.junit.runner.RunWith
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
- * On the watch: pair, open Spotify, "next", then the middle button, which is "pause" only if it knows that music plays,
+ * On the watch: pair, open Spotify, look at the cover, "next", then the middle button, which is "pause" only if it knows that music plays,
  * then two clicks of the crown.
  */
 @RunWith(AndroidJUnit4::class)
@@ -66,8 +72,22 @@ class MusicTest : WatchTest() {
 
     private fun MediaSession.title(title: String) = setMetadata(
         MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, title)
-            .putString(MediaMetadata.METADATA_KEY_ARTIST, "Test Artist").build(),
+            .putString(MediaMetadata.METADATA_KEY_ARTIST, "Test Artist")
+            .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, picture()).build(),
     )
+
+    /** Wider than high, so that the sides have to go: they are green. */
+    private fun picture() = Bitmap.createBitmap(800, 640, Bitmap.Config.ARGB_8888).also {
+        val canvas = Canvas(it)
+        canvas.drawColor(Color.GREEN)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        paint.shader = LinearGradient(80f, 0f, 720f, 640f, Color.rgb(230, 60, 90), Color.rgb(30, 40, 120), Shader.TileMode.CLAMP)
+        canvas.drawRect(80f, 0f, 720f, 640f, paint)
+        paint.shader = null
+        paint.color = Color.WHITE
+        paint.textSize = 220f
+        canvas.drawText("CMF", 160f, 390f, paint)
+    }
 
     private fun MediaSession.playing(state: Int) = setPlaybackState(
         PlaybackState.Builder().setState(state, 0, 1f)

@@ -104,18 +104,46 @@ pub fn trouble(status: Status) -> Option<(&'static str, Rgb)> {
     }
 }
 
-/// A bar that is filled up to `part` of `whole`.
-pub fn bar(s: &mut impl Surface, y: i32, part: i32, whole: i32) {
-    const W: i32 = 2 * BAR_HALF;
-    const H: i32 = 8;
-    let filled = if whole > 0 { W * part.clamp(0, whole) / whole } else { 0 };
-    shape::rrect(s, C - BAR_HALF, y - H / 2, W, H, H / 2, TRACK, BACKGROUND);
-    if filled >= H {
-        shape::rrect(s, C - BAR_HALF, y - H / 2, filled, H, H / 2, ACCENT, TRACK);
+pub const BAR_HALF: i32 = 166;
+
+/// How far the wave of [`bar`] swings to each side, and its room.
+const SWING: i32 = 5;
+pub const WAVE_HALF: i32 = SWING + 4;
+/// A quarter of the wave, in 16ths of its swing: one pixel each. The rest of it is the same, the other way round.
+const QUARTER: [i32; 10] = [0, 3, 5, 8, 10, 12, 14, 15, 16, 16];
+
+/// A bar that is filled up to `part` of `whole`. The filled part is a wave if it is something that moves. Every pixel is
+/// drawn once: on the one buffer of the screen, clearing first would flicker.
+pub fn bar(s: &mut impl Surface, y: i32, part: i32, whole: i32, moves: bool) {
+    const THICK: i32 = 40; // 16ths of a pixel
+    let filled = 2 * BAR_HALF * part.clamp(0, whole) / whole.max(1);
+    // in 16ths of a pixel, downwards
+    let height = |x: i32| {
+        let (step, half) = (x % 18, x / 18 % 2);
+        let up = QUARTER[step.min(18 - step) as usize];
+        // it calms down where it meets the rest
+        let swing = if moves { SWING * (filled - x).clamp(0, 16) } else { 0 };
+        up * swing / 16 * (1 - 2 * half)
+    };
+    let top = y - WAVE_HALF;
+    for x in 0..2 * BAR_HALF {
+        let left = C - BAR_HALF + x;
+        let played = x < filled;
+        let (middle, colour) = if played { (height(x), ACCENT) } else { (0, TRACK) };
+        let slope = if played { height(x + 1) - middle } else { 0 };
+        // a stroke is cut longer where it is steep, and shorter at its round ends
+        let end = 3 - x.min(2 * BAR_HALF - 1 - x).min(3);
+        let half = if played { THICK } else { THICK * 2 / 3 } + slope * slope / 12 - 6 * end;
+        let (from, to) = (WAVE_HALF * 16 + middle - half, WAVE_HALF * 16 + middle + half);
+        let (first, last) = (from / 16, to / 16);
+        let edge = |covered: i32| BACKGROUND.mix(colour, ONE * covered / 16).rgb565();
+        s.rect(left, top, 1, first, BACKGROUND.rgb565());
+        s.rect(left, top + first, 1, 1, edge(16 - from % 16));
+        s.rect(left, top + first + 1, 1, last - first - 1, colour.rgb565());
+        s.rect(left, top + last, 1, 1, edge(to % 16));
+        s.rect(left, top + last + 1, 1, 2 * WAVE_HALF - last, BACKGROUND.rgb565());
     }
 }
-
-pub const BAR_HALF: i32 = 166;
 
 /// Holds the longest text that a screen puts together: "Arrivo 22:03 • 18 h 12 min".
 pub type Label = Text<32>;
@@ -158,6 +186,22 @@ pub(crate) mod tests {
                 let outside = (x - C).pow(2) + (y - C).pow(2) > C * C;
                 assert!(!outside || screen.at(x, y) == BACKGROUND.rgb565(), "pixel at {x}, {y} is cut off");
             }
+        }
+    }
+
+    #[test]
+    fn the_wave_stays_in_its_room_and_replaces_what_was_there() {
+        for (part, moves) in [(0, true), (1, true), (50, true), (50, false), (100, true)] {
+            let mut pixels = vec![0xFFFF; (SIZE * SIZE) as usize];
+            let mut screen = Fb::new(&mut pixels);
+            bar(&mut screen, 200, part, 100, moves);
+            let rows = |x: i32| (0..SIZE).filter(move |y| (x, *y) != (0, 0)).map(move |y| (y, x));
+            for (y, x) in (C - BAR_HALF..C + BAR_HALF).flat_map(rows) {
+                let inside = (200 - WAVE_HALF..=200 + WAVE_HALF).contains(&y);
+                assert_eq!(screen.at(x, y) != 0xFFFF, inside, "{part}: {x}, {y}");
+            }
+            let edge = |y| (C - BAR_HALF..C + BAR_HALF).all(|x| screen.at(x, y) == BACKGROUND.rgb565());
+            assert!(edge(200 - WAVE_HALF) && edge(200 + WAVE_HALF), "{part}: cut off");
         }
     }
 

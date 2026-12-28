@@ -1,6 +1,7 @@
 //! The whole app without the watch: which screen is shown, what a touch does, what has to be sent or saved.
 
 use crate::chats::{self, Change, Chats, Way};
+use crate::cover::Cover;
 use crate::keyboard::{self, Draft};
 use crate::launcher::{self, Touch};
 use crate::link::{self, Link, Notice, Sent, Status};
@@ -19,6 +20,8 @@ pub enum Screen {
     Pairing,
     Music(PlayerId),
     Volume(PlayerId),
+    /// The picture of the track, on the other side of its player.
+    Cover(PlayerId),
     /// The list of chats.
     Messages,
     Chat,
@@ -38,6 +41,8 @@ enum Target {
     Home(Touch),
     Key(Key),
     Music(music::Button),
+    /// The words about the track.
+    Track,
     Volume(music::Step),
     /// By its number: the list can move under the finger.
     Chat(u16),
@@ -100,11 +105,14 @@ pub struct App {
     player: Player,
     /// The second that the music screen shows.
     shown_second: u32,
+    cover: Cover,
     chats: Chats,
     draft: Draft,
     map: Map,
     entry: Entry,
     pressed: Option<Target>,
+    /// Where the finger came down, while it can still become a swipe.
+    touched: Option<(i32, i32)>,
     /// Tapped once. What cannot be taken back needs a second tap.
     confirm: Option<Target>,
     /// The chat that is being answered is gone.
@@ -135,11 +143,13 @@ impl App {
             own_time: false,
             player: Player::new(PlayerId::Spotify),
             shown_second: 0,
+            cover: Cover::new(),
             chats: Chats::new(),
             draft: Draft::new(0),
             map: Map::new(),
             entry: Entry::new(),
             pressed: None,
+            touched: None,
             confirm: None,
             chat_gone: false,
             visible: true,
@@ -178,6 +188,11 @@ impl App {
         self.own_time = own;
     }
 
+    /// Where to keep the picture of a track. Without it the app shows none.
+    pub fn set_cover_store(&mut self, store: &'static mut [u8]) {
+        self.cover.set_store(store);
+    }
+
     /// The time, as often as the caller likes; `None` if the watch does not know it.
     pub fn set_clock(&mut self, clock: Option<Clock>) {
         let minute = |clock: Option<Clock>| clock.map(|c| (c.hour, c.minute));
@@ -196,8 +211,11 @@ impl App {
         self.visible && core::mem::take(&mut self.dirty)
     }
 
-    /// Whether only the position in the track is another one: see [`App::draw_progress`].
+    /// Whether only the position in the track is another one, or there is more of its cover: see [`App::draw_progress`].
     pub fn take_progress(&mut self, now: u32) -> bool {
+        if matches!(self.screen, Screen::Cover(_)) {
+            return self.visible && self.cover.is_behind();
+        }
         self.visible && self.plays() && self.player.position(now) != self.shown_second
     }
 
@@ -214,7 +232,13 @@ impl App {
         match input {
             Input::Down(x, y) => {
                 self.draft.settle(now); // the finger means what it saw when it came down
+                self.touched = Some((x, y));
                 self.press(self.target_at(x, y));
+            }
+            Input::Move(x, y) if self.is_swipe_left(x, y) => {
+                if let Screen::Music(player) = self.screen {
+                    self.open(Screen::Cover(player));
+                }
             }
             // leaving what was touched cancels it for good, also when the finger comes back
             Input::Move(x, y) if self.pressed != self.target_at(x, y) => self.press(None),
@@ -246,11 +270,16 @@ impl App {
         }
     }
 
+    /// To the left: the other way is the watch's own gesture for going back.
+    fn is_swipe_left(&self, x: i32, y: i32) -> bool {
+        self.cover.is_possible() && self.touched.is_some_and(|(from, at)| from - x > 60 && (y - at).abs() < 60)
+    }
+
     fn back(&mut self) {
         match self.screen {
             Screen::Launcher => self.over = true,
             Screen::Pairing => self.open(Screen::Settings),
-            Screen::Volume(player) => self.open(Screen::Music(player)),
+            Screen::Volume(player) | Screen::Cover(player) => self.open(Screen::Music(player)),
             Screen::Chat => self.open(Screen::Messages),
             Screen::Write if self.chat_gone => self.open(Screen::Messages),
             Screen::Replies | Screen::Write => self.open(Screen::Chat),
@@ -342,6 +371,15 @@ impl App {
                     return;
                 }
             }
+            Ok(message @ (Message::NoCover | Message::Cover { .. })) => {
+                let other = self.cover.take(&message);
+                if let Screen::Cover(player) = self.screen {
+                    self.link.show(Topic::Cover { player, part: self.cover.wanted() });
+                }
+                if !other {
+                    return;
+                }
+            }
             Ok(message @ (Message::Directions(_) | Message::Map { .. })) => {
                 if !self.map.take(&message) {
                     return;
@@ -415,8 +453,9 @@ impl App {
             Screen::Pairing => pairing::draw(s, &self.entry, pressed!(Target::Key)),
             Screen::Music(_) => {
                 self.shown_second = self.player.position(now);
-                music::draw(s, link, &self.player, pressed!(Target::Music), now);
+                music::draw(s, link, &self.player, self.cover.is_possible(), pressed!(Target::Music), now);
             }
+            Screen::Cover(_) => music::draw_cover(s, link, &self.player, &mut self.cover),
             Screen::Volume(_) => music::draw_volume(s, link, &self.player, pressed!(Target::Volume)),
             Screen::Messages => chats::draw_list(s, link, chats, pressed!(Target::Chat)),
             Screen::Chat => chats::draw_chat(s, link, chats, pressed!(Target::Way)),
@@ -442,6 +481,10 @@ impl App {
 
     /// After [`App::take_progress`]: a whole screen every second would cost battery and could flicker.
     pub fn draw_progress(&mut self, s: &mut impl Surface, now: u32) {
+        if matches!(self.screen, Screen::Cover(_)) {
+            self.cover.draw_new(s);
+            return;
+        }
         self.shown_second = self.player.position(now);
         music::draw_progress(s, &self.player, now);
     }
@@ -453,7 +496,9 @@ impl App {
         match self.screen {
             Screen::Launcher => launcher::touch_at(x, y).map(Target::Home),
             Screen::Pairing => pairing::key_at(x, y).map(Target::Key),
+            Screen::Music(_) if music::is_track(y) => self.cover.is_possible().then_some(Target::Track),
             Screen::Music(_) => music::button_at(&self.link, &self.player, x, y).map(Target::Music),
+            Screen::Cover(_) => None,
             Screen::Volume(_) => music::step_at(x, y).map(Target::Volume),
             Screen::Messages => self.chats.chat_at(x, y).map(Target::Chat),
             Screen::Chat => self.chats.way_at(x, y).map(Target::Way),
@@ -492,6 +537,7 @@ impl App {
                 Some(action) => self.link.command(action),
                 None => self.open(Screen::Volume(self.player.id())),
             },
+            Target::Track => self.open(Screen::Cover(self.player.id())),
             Target::Volume(step) => self.change_volume(if step == music::Step::More { 1 } else { -1 }, now),
             Target::Chat(chat) => {
                 self.chats.open(chat);
@@ -548,7 +594,8 @@ impl App {
 
     fn open(&mut self, screen: Screen) {
         self.press(None); // a finger that is down was put on something of the last screen
-        if !matches!(self.screen, Screen::Music(_) | Screen::Volume(_)) {
+        self.touched = None;
+        if !matches!(self.screen, Screen::Music(_) | Screen::Volume(_) | Screen::Cover(_)) {
             self.player.outdate();
         }
         if self.screen == Screen::Launcher {
@@ -564,11 +611,15 @@ impl App {
         self.chat_gone = false;
         self.dirty = true;
         self.link.show(match screen {
-            Screen::Music(player) | Screen::Volume(player) => {
+            Screen::Music(player) | Screen::Volume(player) | Screen::Cover(player) => {
                 if self.player.id() != player {
                     self.player = Player::new(player);
+                    self.cover.forget();
                 }
-                Topic::Music(player)
+                match screen {
+                    Screen::Cover(_) => Topic::Cover { player, part: self.cover.wanted() },
+                    _ => Topic::Music(player),
+                }
             }
             Screen::Messages => self.chats.list_topic(),
             Screen::Chat | Screen::Replies | Screen::Write => self.chats.chat_topic(),

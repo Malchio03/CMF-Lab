@@ -21,6 +21,7 @@ pub const NO_TITLE: &str = "Senza titolo";
 pub const REQUESTED: &str = "Richiesta inviata";
 pub const NO_PLAYER: &str = "L'app è chiusa sul telefono";
 pub const NOT_OFFERED: &str = "L'app ora non lo permette";
+pub const NO_COVER: &str = "Nessuna copertina";
 pub const VOLUME: &str = "Volume";
 pub const VOLUME_FIXED: &str = "Non regolabile";
 

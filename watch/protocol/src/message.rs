@@ -2,8 +2,8 @@
 //! other side may run a different version, or have a bug.
 
 use crate::{
-    ARTIST_MAX, CHATS_MAX, MAP_PARTS_MAX, NAME_MAX, PAGES_MAX, PARTS_MAX, PLAIN_MAX, PREVIEW_MAX, Plain,
-    QUICK_REPLY_MAX, REPLIES_MAX, REPLY_MAX, STREET_MAX, TEXT_MAX, TITLE_MAX, Text,
+    ARTIST_MAX, CHATS_MAX, COVER_PART_LEN, COVER_PARTS, MAP_PARTS_MAX, NAME_MAX, PAGES_MAX, PARTS_MAX, PLAIN_MAX,
+    PREVIEW_MAX, Plain, QUICK_REPLY_MAX, REPLIES_MAX, REPLY_MAX, STREET_MAX, TEXT_MAX, TITLE_MAX, Text,
 };
 
 const SYNC: u8 = 0x01;
@@ -17,10 +17,12 @@ const CHAT_TEXT: u8 = 0x85;
 const REPLIES: u8 = 0x86;
 const DIRECTIONS: u8 = 0x87;
 const MAP: u8 = 0x88;
+const COVER: u8 = 0x89;
 
 const TOPIC_MUSIC: u8 = 1;
 const TOPIC_MESSAGES: u8 = 2;
 const TOPIC_CHAT: u8 = 4;
+const TOPIC_COVER: u8 = 5;
 
 const REPLY: u8 = 5;
 const VOLUME: u8 = 6;
@@ -35,6 +37,7 @@ const _: () = {
     assert!(1 + 2 + 1 + 2 + 1 + REPLY_MAX <= PLAIN_MAX);
     assert!(1 + 1 + 1 + 2 + 1 + NAME_MAX + 1 + PREVIEW_MAX <= PLAIN_MAX);
     assert!(1 + 2 + 2 + 2 + 1 + TEXT_MAX <= PLAIN_MAX);
+    assert!(1 + 2 + 2 + COVER_PART_LEN <= PLAIN_MAX);
     assert!(1 + 1 + 1 + REPLIES_MAX * (1 + QUICK_REPLY_MAX) <= PLAIN_MAX);
 };
 
@@ -53,6 +56,11 @@ pub enum Topic {
     Chat {
         chat: u16,
         page: u8,
+    },
+    /// A player and the picture of its track, from this part on.
+    Cover {
+        player: PlayerId,
+        part: u8,
     },
 }
 
@@ -271,6 +279,10 @@ pub enum Message<'a> {
     Directions(Directions<'a>),
     /// Phone to watch. No parts at all are an empty map.
     Map { part: u8, parts: u8, lines: Lines<'a> },
+    /// Phone to watch: the track has no picture.
+    NoCover,
+    /// Phone to watch. Another picture has another number.
+    Cover { number: u16, part: u8, squares: &'a [u8; COVER_PART_LEN] },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -299,6 +311,7 @@ impl<'a> Message<'a> {
                         out.push(&chat.to_le_bytes());
                         out.push(&[page]);
                     }
+                    Topic::Cover { player, part } => out.push(&[TOPIC_COVER, player as u8, part]),
                 }
             }
             Message::Command { id, action } => {
@@ -364,6 +377,12 @@ impl<'a> Message<'a> {
             Message::Map { part, parts, lines } => {
                 out.push(&[MAP, part, parts]);
                 out.push(lines.0);
+            }
+            Message::NoCover => out.push(&[COVER, 0, 0]),
+            Message::Cover { number, part, squares } => {
+                out.push(&[COVER, part, COVER_PARTS as u8]);
+                out.push(&number.to_le_bytes());
+                out.push(squares);
             }
         }
         out
@@ -438,6 +457,19 @@ impl<'a> Message<'a> {
                     return Err(DecodeError::BadLength);
                 }
                 Message::Map { part, parts, lines }
+            }
+            COVER => {
+                let (part, parts) = bytes.place(COVER_PARTS)?;
+                match usize::from(parts) {
+                    0 => Message::NoCover,
+                    COVER_PARTS => {
+                        let number = bytes.u16()?;
+                        let (squares, rest) = bytes.0.split_first_chunk().ok_or(DecodeError::BadLength)?;
+                        bytes.0 = rest;
+                        Message::Cover { number, part, squares }
+                    }
+                    _ => return Err(DecodeError::BadValue),
+                }
             }
             _ => return Err(DecodeError::UnknownKind),
         };
@@ -520,6 +552,7 @@ impl<'a> Reader<'a> {
             TOPIC_MESSAGES => Topic::Messages { page: self.byte()? },
             3 => Topic::Map,
             TOPIC_CHAT => Topic::Chat { chat: self.id()?, page: self.byte()? },
+            TOPIC_COVER => Topic::Cover { player: self.player()?, part: self.byte()? },
             _ => return Err(DecodeError::BadValue),
         })
     }

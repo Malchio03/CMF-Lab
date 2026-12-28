@@ -21,13 +21,14 @@ from tests.simulator import CODE, Watch, cmflab, connect, tap, typed, written  #
 
 APK = ROOT / "phone/app/build/outputs/apk"
 PACKAGE = "dev.cmflab.companion"
+SWIPE = "down 330 200; wait 40; move 280 205; wait 40; move 220 205; wait 40; up 220 205"
 PAIR = f"wait 200; {tap('music')}; {typed(CODE)}; wait 2500"
 # test class -> what the finger does on the watch once Android has connected, and what the phone has to say, in this order
 SCENARIOS = {
     "PairingTest": (f"{PAIR}; wait 2000", ["pong"]),
     "MusicTest": (
-        f"{PAIR}; {tap('music')}; wait 1500; shot music; {tap('next')}; wait 1500; shot next; {tap('play')}; wait 1500; shot paused; c 2; wait 1500; shot volume",
-        ["player", "ack"],
+        f"{PAIR}; {tap('music')}; wait 1500; shot music; {SWIPE}; wait 7500; shot cover; b; wait 1000; {tap('next')}; wait 1500; shot next; {tap('play')}; wait 1500; shot paused; c 2; wait 1500; shot volume",
+        ["player", "cover", "player", "ack"],
     ),
     "MessagesTest": (
         f"{PAIR}; {tap('messages')}; wait 1500; shot list; {tap('row 2')}; wait 1500; shot chat; {tap('quick')}; wait 400; shot replies; {tap('row 3')}; wait 1500; shot sent; {tap('write')}; wait 400; {written('ok')}; wait 1000; {tap('send')}; wait 1500; shot typed; {tap('quick')}; wait 400; {tap('heart')}; wait 1500; shot heart",
@@ -46,6 +47,7 @@ CHATS = {"Zoë B.", "Ada", "Bruno"}    # in MessagesTest
 KINDS = {
     cmflab.ACK: "ack", cmflab.PONG: "pong", cmflab.PLAYER: "player", cmflab.CHAT: "chat", cmflab.CHAT_TEXT: "chat text",
     cmflab.REPLIES: "replies", cmflab.DIRECTIONS: "directions", cmflab.MAP: "map",
+    cmflab.COVER: "cover",
 }
 
 

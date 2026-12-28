@@ -93,7 +93,8 @@ The study book is `~/Desktop/CMF-Lab-guide/CMF-Lab-libro.pdf`: guide 0 (theory) 
 - The stack on the watch is 8 KiB and nothing guards it. The app's state is a static for that reason (with it on
   the stack the deepest chain of calls took 7.2 KB, now 4.2). `scripts/check-stack` measures that chain and
   fails above 5 KiB; on the emulated firmware 4.3 KB were used in all, with the loader's functions.
-- The image is at its limit: 376 bytes are left (2026-12-28). `opt-level = "z"` and the shared rows of the letters are
+- The image is at its limit: 223 bytes are left (2026-12-28). The cover and the wave fit because HKDF is written out in `handshake.rs`
+  instead of a library, and because texts are searched as bytes, without the library's Unicode code. `opt-level = "z"` and the shared rows of the letters are
   already used. If something has to go: the emoji take 6 KB, the letters outside Latin-1 in the small font about 5 KB.
 - `BleTransport` runs in `scripts/e2e-firmware <folder> --android <port>`. Elsewhere the emulator talks to the simulator through
   `SimulatorTransport` (debug builds only, watch address `sim:10.0.2.2:port`). On a phone the same class works through
@@ -115,6 +116,10 @@ The study book is `~/Desktop/CMF-Lab-guide/CMF-Lab-libro.pdf`: guide 0 (theory) 
   companion and the watch app must come from the same commit.
 - `TextPages` (phone) assumes 9 lines of 19 characters on the watch; a test in `chats.rs` checks it with the real font.
 - Debug builds also treat their own notifications as a messenger's, for `MessagesTest`.
+- The cover (2026-12-28, asked for by the owner) needs 7.2 KB from the loader's memory service; the simulator has none and uses a
+  static. A swipe to the right is the watch's own "back", so only the one to the left is free. The simulator handles messages every
+  250 ms, so a cover takes 6 s there; on the emulated firmware 19 it took 2.3 s. Not tried on a real watch or with the pictures of
+  the real Spotify and Metrolist. The phone's app and the watch app must again come from the same commit.
 - The map redraws the whole screen once a second into the SDK's single buffer. Whether that flickers can only be seen on
   a watch; the SDK's "direct display" has a second buffer.
 - Directions are spoken by the phone (`VoiceGuide`, `Voice`), on by default. The owner asked for it on 2026-12-28, "as on

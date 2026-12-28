@@ -10,6 +10,7 @@ class MusicFeatureTest {
         override val id: PlayerId, playback: Playback, title: String, val supported: Set<Control> = Control.entries.toSet(), volume: Int? = 40,
     ) : MediaPlayer {
         override var state = Message.Player(id, playback, title, "Artist", volume)
+        override var cover: Cover? = null
         val ran = mutableListOf<Any>()
         override fun supports(control: Control) = control in supported
         override fun run(control: Control) {
@@ -60,6 +61,17 @@ class MusicFeatureTest {
         assertEquals(AckResult.UNSUPPORTED, feature.run(MusicAction(SPOTIFY, Control.NEXT)))
         assertEquals(AckResult.UNSUPPORTED, feature.run(VolumeAction(SPOTIFY, 50)))
         assertEquals(emptyList<Any>(), players.single().ran)
+    }
+
+    @Test
+    fun `a cover comes with the player, a few parts at a time`() {
+        val asked = Message.Sync(Topic.COVER, player = SPOTIFY, page = 72)
+        assertEquals(listOf(Message.Player(SPOTIFY, Playback.NONE), Message.NoCover), feature.state(asked))
+        players += FakePlayer(SPOTIFY, Playback.PLAYING, "music")
+        assertEquals(listOf(players.single().state, Message.NoCover), feature.state(asked))
+        val cover = Cover.of(IntArray(Cover.SIDE * Cover.SIDE) { it })
+        players.single().cover = cover
+        assertEquals(listOf(players.single().state) + cover.parts(72), feature.state(asked))
     }
 
     @Test

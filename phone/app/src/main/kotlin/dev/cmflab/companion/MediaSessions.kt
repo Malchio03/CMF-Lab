@@ -2,6 +2,7 @@ package dev.cmflab.companion
 
 import android.content.Context
 import android.database.ContentObserver
+import android.graphics.Bitmap
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
@@ -15,7 +16,9 @@ import android.os.Handler
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
+import androidx.core.graphics.scale
 import dev.cmflab.core.Control
+import dev.cmflab.core.Cover
 import dev.cmflab.core.MediaPlayer
 import dev.cmflab.core.Message
 import dev.cmflab.core.Playback
@@ -90,7 +93,18 @@ class MediaSessions(
 
         override fun onPlaybackStateChanged(state: PlaybackState?) = onChange()
 
-        override fun onMetadataChanged(metadata: MediaMetadata?) = onChange()
+        /** Every question to the player for its metadata copies the picture between the apps, so it is kept. */
+        private var picture = controller.metadata?.picture()
+        private var made: Cover? = null
+
+        override fun onMetadataChanged(metadata: MediaMetadata?) {
+            picture = metadata?.picture()
+            made = null
+            onChange()
+        }
+
+        /** Made when the watch asks for the first time: most tracks play without anybody looking at their cover. */
+        override val cover: Cover? get() = made ?: picture?.let(::cover)?.also { made = it }
 
         override fun onAudioInfoChanged(info: MediaController.PlaybackInfo) = onChange()
 
@@ -159,6 +173,23 @@ class MediaSessions(
     private companion object {
         const val TAG = "MediaSessions"
         const val MUSIC = AudioManager.STREAM_MUSIC
+
+        /** The players' own order of what is best. Some only give an address, which would have to be loaded: those have none here. */
+        fun MediaMetadata.picture(): Bitmap? =
+            listOf(MediaMetadata.METADATA_KEY_ALBUM_ART, MediaMetadata.METADATA_KEY_ART, MediaMetadata.METADATA_KEY_DISPLAY_ICON)
+                .firstNotNullOfOrNull(::getBitmap)
+
+        /** The middle of the picture, as a square. Null if there is not enough memory for it. */
+        fun cover(picture: Bitmap): Cover? {
+            // one that lives in the graphics memory cannot be read
+            var image = (if (picture.config == Bitmap.Config.HARDWARE) picture.copy(Bitmap.Config.ARGB_8888, false) else picture) ?: return null
+            val side = minOf(image.width, image.height)
+            image = Bitmap.createBitmap(image, (image.width - side) / 2, (image.height - side) / 2, side, side)
+            // by halves: in one large step the filter would skip most of the pixels
+            while (image.width >= 2 * Cover.SIDE) image = image.scale(image.width / 2, image.width / 2)
+            image = image.scale(Cover.SIDE, Cover.SIDE)
+            return Cover.of(IntArray(Cover.SIDE * Cover.SIDE).also { image.getPixels(it, 0, Cover.SIDE, 0, 0, Cover.SIDE, Cover.SIDE) })
+        }
 
         fun playback(state: Int?) = when (state) {
             // also while it loads or skips: the user wants to hear it, so the watch offers "pause"

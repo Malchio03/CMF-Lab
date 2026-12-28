@@ -17,8 +17,9 @@ from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
 MAGIC, VERSION = b"CL", 2
 HELLO, SEALED, WELCOME = 0x01, 0x02, 0x81
 SYNC, COMMAND, PING, ACK, PONG, PLAYER = 0x01, 0x02, 0x03, 0x81, 0x82, 0x83
-CHAT, CHAT_TEXT, REPLIES, DIRECTIONS, MAP = 0x84, 0x85, 0x86, 0x87, 0x88
-TOPICS = {"none": 0, "music": 1, "messages": 2, "map": 3, "chat": 4}
+CHAT, CHAT_TEXT, REPLIES, DIRECTIONS, MAP, COVER = 0x84, 0x85, 0x86, 0x87, 0x88, 0x89
+TOPICS = {"none": 0, "music": 1, "messages": 2, "map": 3, "chat": 4, "cover": 5}
+COVER_SIDE, COVER_PARTS, COVER_PART_LEN, COVER_PARTS_AT_ONCE = 120, 75, 96, 3
 ACTIONS = {"play": 1, "pause": 2, "next": 3, "previous": 4, "reply": 5, "volume": 6, "end_trip": 7}
 PLAYERS = {"spotify": 1, "metrolist": 2}
 VOLUME_FIXED = 255
@@ -130,6 +131,8 @@ def encode(kind, **f):
                     return topic + bytes([f["page"]])
                 case "chat":
                     return topic + struct.pack("<HB", f["chat"], f["page"])
+                case "cover":
+                    return topic + bytes([PLAYERS[f["player"]], f["part"]])
             return topic
         case "command":
             command = struct.pack("<BHB", COMMAND, f["id"], ACTIONS[f["action"]])
@@ -173,6 +176,10 @@ def encode(kind, **f):
                 lines += bytes([len(line["points"]) | (0x80 if line["route"] else 0)])
                 lines += b"".join(struct.pack("bb", *point) for point in line["points"])
             return bytes([MAP, f["part"], f["parts"]]) + lines
+        case "no_cover":
+            return bytes([COVER, 0, 0])
+        case "cover":
+            return struct.pack("<BBBH", COVER, f["part"], COVER_PARTS, f["number"]) + bytes.fromhex(f["squares"])
     raise ValueError(kind)
 
 

@@ -54,6 +54,12 @@ class Watch:
         x, y = place if isinstance(place, tuple) else simulator.KEYS.get(place) or simulator.PLACES[place]
         self.emulator.send(f"t 1 {x} {y}", f"t 0 {x} {y}", pause=pause)
 
+    def swipe_left(self, pause=0.1):
+        steps = [f"t 1 {x} 200" for x in range(340, 200, -20)]
+        for step in steps:
+            self.emulator.send(step, pause=0.03)
+        self.emulator.send("t 0 220 200", pause=pause)
+
     def crown(self):
         self.emulator.send("c 1", "c 0", pause=1.5)
 
@@ -85,6 +91,17 @@ def use(watch, phone, peer):
     watch.tap("next", 1)
     watch.look("music")
     expect("the next track plays", phone.players["spotify"].track, 1)
+    started = time.monotonic()
+    watch.swipe_left()
+    for _ in range(60):
+        if (phone.topic, phone.page) == ("cover", 72):
+            break
+        watch.emulator.sleep(0.25)
+    expect("a swipe brings the whole cover", (phone.topic, phone.page), ("cover", 72))
+    print(f"the cover took {time.monotonic() - started:.1f} s", flush=True)
+    watch.look("cover", 1)
+    watch.crown()
+    expect("the crown goes back to the music", phone.topic, "music")
     watch.crown()
 
     watch.tap("messages", 2)

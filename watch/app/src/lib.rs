@@ -6,6 +6,7 @@
 
 pub mod app;
 mod chats;
+mod cover;
 #[rustfmt::skip]
 mod glyphs;
 mod keyboard;
@@ -23,8 +24,11 @@ mod words;
 use app::{App, Clock, Input};
 use core::cell::UnsafeCell;
 
+#[cfg(not(wp2_sim))]
+use cmf_wp2_app::memory::Memory;
 use cmf_wp2_app::{Api, BUTTON, CROWN, MSG_MAX, PAUSE, RESUME, TOUCH_DOWN, TOUCH_MOVE, TOUCH_UP};
 use cmf_wp2_ui::haptic::{self, Motor};
+use cmflab_protocol::COVER_LEN;
 use link::Sent;
 
 // Api::send, docs/abi-1.1.md in the SDK
@@ -37,6 +41,23 @@ struct State(UnsafeCell<App>);
 unsafe impl Sync for State {}
 
 static STATE: State = State(UnsafeCell::new(App::new()));
+
+/// Room for a cover, until the app ends. None from an older loader, or if the watch has too little to spare.
+#[cfg(not(wp2_sim))]
+#[allow(clippy::mut_from_ref)] // the memory is the loader's, not a part of its table
+fn borrow(api: &'static Api) -> Option<&'static mut [u8]> {
+    let (start, len) = Memory::open(api).ok()?.take(COVER_LEN..=COVER_LEN).ok()?.into_raw_parts();
+    // SAFETY: the loader keeps this block for the app until it is unloaded, and nobody else has its address.
+    Some(unsafe { core::slice::from_raw_parts_mut(start, len) })
+}
+
+/// The simulator lends no memory, but has enough of its own.
+#[cfg(wp2_sim)]
+fn borrow(_: &'static Api) -> Option<&'static mut [u8]> {
+    static mut MEMORY: [u8; COVER_LEN] = [0; COVER_LEN];
+    // SAFETY: `run` asks once.
+    Some(unsafe { &mut *core::ptr::addr_of_mut!(MEMORY) })
+}
 
 /// Runs until the user leaves the app. Returns its exit code.
 pub fn run(api: &'static Api) -> i32 {
@@ -51,6 +72,9 @@ pub fn run(api: &'static Api) -> i32 {
     app.start(stored.map(|len| &buf[..len]));
     // The design has its own place for the time. An older loader, and the simulator, keep theirs above it.
     app.set_own_time(api.status_bar(false) == 0);
+    if let Some(memory) = borrow(api) {
+        app.set_cover_store(memory);
+    }
     let mut motor = Motor::new(api);
     let mut stay_on = false;
 

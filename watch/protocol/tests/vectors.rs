@@ -48,6 +48,7 @@ fn expected(vector: &Value) -> Message<'_> {
             "messages" => Topic::Messages { page: small("page") },
             "map" => Topic::Map,
             "chat" => Topic::Chat { chat: chat(), page: small("page") },
+            "cover" => Topic::Cover { player: player(), part: small("part") },
             other => panic!("unknown topic {other}"),
         }),
         "command" => Message::Command {
@@ -98,6 +99,7 @@ fn expected(vector: &Value) -> Message<'_> {
             name: text(vector, "name"),
             preview: text(vector, "preview"),
         }),
+        "no_cover" => Message::NoCover,
         "chat_gone" => Message::ChatGone { chat: chat() },
         "chat_text" => Message::ChatText {
             chat: chat(),
@@ -149,10 +151,21 @@ fn every_line_of_a_map_comes_back() {
 
 #[test]
 fn valid_messages_decode_and_encode() {
-    for vector in list(&vectors()["messages"], "valid").iter().filter(|v| v["kind"] != "map") {
+    for vector in list(&vectors()["messages"], "valid").iter().filter(|v| v["kind"] != "map" && v["kind"] != "cover") {
         let (bytes, message) = (hex(vector, "hex"), expected(vector));
         assert_eq!(Message::decode(&bytes), Ok(message), "decode {}", vector["name"]);
         assert_eq!(message.encode().as_bytes(), bytes, "encode {}", vector["name"]);
+    }
+}
+
+#[test]
+fn covers_are_read_and_written() {
+    for vector in list(&vectors()["messages"], "valid").iter().filter(|v| v["kind"] == "cover") {
+        let (bytes, picture) = (hex(vector, "hex"), hex(vector, "squares"));
+        let (number, part) = (number(vector, "number") as u16, number(vector, "part") as u8);
+        let message = Message::Cover { number, part, squares: picture.as_array().expect("96 bytes") };
+        assert_eq!(Message::decode(&bytes), Ok(message), "{vector}");
+        assert_eq!(message.encode().as_bytes(), bytes, "{vector}");
     }
 }
 

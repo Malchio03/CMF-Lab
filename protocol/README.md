@@ -92,7 +92,7 @@ ChaCha20-Poly1305 (RFC 8439) with the key of the direction. Nonce: 4 zero bytes,
 
 | Kind | Name | Direction | Content after the kind byte |
 |---|---|---|---|
-| `01` | SYNC | watch → phone | `topic:u8`, then `player:u8` if the topic is 1, `page:u8` if it is 2, or `chat:u16 page:u8` if it is 4 |
+| `01` | SYNC | watch → phone | `topic:u8`, then `player:u8` if the topic is 1, `page:u8` if it is 2, `chat:u16 page:u8` if it is 4, or `player:u8 part:u8` if it is 5 |
 | `02` | COMMAND | watch → phone | `id:u16 action:u8`, then what the action needs |
 | `03` | PING | watch → phone | none |
 | `81` | ACK | phone → watch | `id:u16 result:u8` |
@@ -103,10 +103,11 @@ ChaCha20-Poly1305 (RFC 8439) with the key of the direction. Nonce: 4 zero bytes,
 | `86` | REPLIES | phone → watch | `open:u8 count:u8`, then so many texts |
 | `87` | DIRECTIONS | phone → watch | `state:u8 turn:u8 distance:u16 remaining:u32 minutes:u16 street` |
 | `88` | MAP | phone → watch | `part:u8 parts:u8`, then lines unless `parts` is 0 |
+| `89` | COVER | phone → watch | `part:u8 parts:u8`, then `number:u16` and 96 bytes of the picture unless `parts` is 0 |
 
 | Field | Values |
 |---|---|
-| `topic` | 0 none, 1 one music player, 2 messages (the list of chats), 3 map, 4 one chat |
+| `topic` | 0 none, 1 one music player, 2 messages (the list of chats), 3 map, 4 one chat, 5 the cover of what a player plays |
 | `id` | 1 to 65535, then 1 again |
 | `action` | 1 play, 2 pause, 3 next, 4 previous, each followed by `player:u8`; 5 reply, by `chat:u16 text`; 6 volume, by `player:u8 level:u8`; 7 end the trip |
 | `player` | 1 Spotify, 2 Metrolist |
@@ -176,6 +177,18 @@ The state of topic 3 is DIRECTIONS and then, in the states 2 and 3, the parts of
 the last part is there.
 
 A receiver drops a message it cannot decode. Lengths are exact: missing or extra bytes make a message invalid.
+
+### Cover
+
+The picture of a track has 120 by 120 pixels in 75 parts, or `parts` is 0 because there is none. It consists of squares of
+4 by 4 pixels, row by row, 30 in a row, 8 bytes each: two colours in RGB565 (`u16` each), then 2 bits for each pixel, row
+by row, a byte for a row, the left pixel in the lowest bits. 0 is the first colour, 1 the second, 2 is two thirds of the
+first and one third of the second, 3 the other way round. This is DXT1 without its special case for transparent pixels.
+It needs 4 bits for a pixel instead of 16, and any part can be drawn without the others.
+
+The state of topic 5 is PLAYER and then up to 3 parts, beginning with the `part` of the SYNC: the watch can hold 4 messages. It
+asks for 0, 3, 6 and so on, and keeps asking for the last group when it has them all, so that a new picture is noticed. `number`
+is made from the picture: with another number the watch begins again.
 
 SYNC names what the watch shows. The phone answers with the present state of that topic and then sends its changes,
 until the next SYNC. Nothing is sent for screens that nobody is looking at. Topic `none` has no state: the answer is

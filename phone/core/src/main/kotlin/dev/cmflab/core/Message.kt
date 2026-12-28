@@ -4,8 +4,8 @@ import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
 
-/** What the watch shows. MESSAGES is the list of chats, CHAT is one of them. */
-enum class Topic(internal val code: Int) { NONE(0), MUSIC(1), MESSAGES(2), MAP(3), CHAT(4) }
+/** What the watch shows. MESSAGES is the list of chats, CHAT is one of them. COVER is the picture of what a player plays. */
+enum class Topic(internal val code: Int) { NONE(0), MUSIC(1), MESSAGES(2), MAP(3), CHAT(4), COVER(5) }
 
 enum class Playback(internal val code: Int) { NONE(0), PAUSED(1), PLAYING(2) }
 
@@ -45,7 +45,10 @@ data class MapLine(val route: Boolean, val points: List<Point>) {
 /** The messages of protocol/README.md. */
 sealed interface Message {
     // watch to phone
-    /** [player] is only there with the topic MUSIC, [chat], the number of a chat, with CHAT, and [page] with MESSAGES and CHAT. */
+    /**
+     * [player] is only there with the topics MUSIC and COVER, [chat], the number of a chat, with CHAT, and [page] with
+     * MESSAGES, CHAT and COVER, where it is the first part of the picture that the watch wants.
+     */
     data class Sync(val topic: Topic, val chat: Int = 0, val player: PlayerId? = null, val page: Int = 0) : Message
     data class Command(val id: Int, val action: Action) : Message
     data object Ping : Message
@@ -74,15 +77,18 @@ sealed interface Message {
         val street: String = "",
     ) : Message
     data class MapPart(val part: Int, val parts: Int, val lines: List<MapLine>) : Message
+    data object NoCover : Message
+    /** See [Cover]. */
+    data class CoverPart(val number: Int, val part: Int, val squares: List<Byte>) : Message
 
     /** Texts longer than the protocol allows are cut at a character boundary. */
     fun encode(): ByteArray = Writer().apply {
         when (val message = this@Message) {
             is Sync -> {
                 byte(SYNC).byte(message.topic.code)
-                if (message.topic == Topic.MUSIC) byte(requireNotNull(message.player).code)
+                if (message.topic == Topic.MUSIC || message.topic == Topic.COVER) byte(requireNotNull(message.player).code)
                 if (message.topic == Topic.CHAT) id(message.chat)
-                if (message.topic == Topic.CHAT || message.topic == Topic.MESSAGES) byte(message.page)
+                if (message.topic == Topic.CHAT || message.topic == Topic.MESSAGES || message.topic == Topic.COVER) byte(message.page)
             }
             is Command -> byte(COMMAND).id(message.id).action(message.action)
             Ping -> byte(PING)
@@ -112,6 +118,12 @@ sealed interface Message {
             is MapPart -> {
                 byte(MAP).byte(message.part).byte(message.parts)
                 message.lines.forEach(::line)
+            }
+            NoCover -> byte(COVER).byte(0).byte(0)
+            is CoverPart -> {
+                require(message.squares.size == Cover.PART_BYTES)
+                byte(COVER).byte(message.part).byte(Cover.PARTS).number(message.number.toLong(), 2)
+                message.squares.forEach { byte(it.toInt()) }
             }
         }
     }.bytes()
@@ -147,6 +159,7 @@ sealed interface Message {
         private const val REPLIES = 0x86
         private const val DIRECTIONS = 0x87
         private const val MAP = 0x88
+        private const val COVER = 0x89
 
         /** Throws [DecodeException] for anything that is not exactly one valid message. */
         fun decode(bytes: ByteArray): Message {
@@ -156,6 +169,7 @@ sealed interface Message {
                     val topic = reader.oneOf(Topic.entries, Topic::code)
                     when (topic) {
                         Topic.MUSIC -> Sync(topic, player = reader.player())
+                        Topic.COVER -> Sync(topic, player = reader.player(), page = reader.byte())
                         Topic.MESSAGES -> Sync(topic, page = reader.byte())
                         Topic.CHAT -> Sync(topic, reader.id(), page = reader.byte())
                         else -> Sync(topic)
@@ -193,6 +207,14 @@ sealed interface Message {
                 MAP -> {
                     val (part, parts) = reader.place(MAP_PARTS_MAX)
                     MapPart(part, parts, if (parts == 0) emptyList() else reader.lines())
+                }
+                COVER -> {
+                    val (part, parts) = reader.place(Cover.PARTS)
+                    when (parts) {
+                        0 -> NoCover
+                        Cover.PARTS -> CoverPart(reader.number(2).toInt(), part, List(Cover.PART_BYTES) { reader.byte().toByte() })
+                        else -> throw DecodeException(DecodeError.BAD_VALUE)
+                    }
                 }
                 REPLIES -> {
                     val open = reader.count(1) == 1

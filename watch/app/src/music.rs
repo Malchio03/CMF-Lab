@@ -1,10 +1,11 @@
 //! A player on the phone: what it plays, the buttons that control it, and its volume.
 
-use crate::glyphs::{BODY, LARGE, LOUDER, PAUSE, PLAY, PREVIOUS, QUIETER, SPEAKER};
+use crate::cover::{self, Cover};
+use crate::glyphs::{BODY, LARGE, PAUSE, PLAY, PREVIOUS, QUIETER, SPEAKER};
 use crate::link::{Link, Notice, Status};
 use crate::paint::Ink;
 use crate::ui::{
-    ACCENT, Area, BACKGROUND, BAR_HALF, BUTTON, Label, MUTED, TEXT, WARNING, bar, clear, header, line, number,
+    ACCENT, Area, BACKGROUND, BAR_HALF, BUTTON, Label, MUTED, TEXT, TRACK, WARNING, bar, clear, header, line, number,
     two_digits,
 };
 use crate::words;
@@ -140,6 +141,15 @@ impl Player {
         now.wrapping_sub(self.at).saturating_mul(self.speed.into())
     }
 
+    /// What to show as title and artist.
+    fn words(&self) -> (&str, &str) {
+        if self.playback == Playback::None {
+            return (words::NOTHING_PLAYING, words::START_ON_PHONE);
+        }
+        let title = if self.title.as_str().is_empty() { words::NO_TITLE } else { self.title.as_str() };
+        (title, self.artist.as_str())
+    }
+
     pub fn level(&self) -> Option<u8> {
         let level = i32::from(self.asked.or(self.volume)?) + self.turned;
         Some(level.clamp(0, 100) as u8)
@@ -186,10 +196,11 @@ pub fn name(id: PlayerId) -> &'static str {
 
 const TITLE_Y: i32 = 116;
 const ARTIST_Y: i32 = 164;
-const BAR_Y: i32 = 208;
+const BAR_Y: i32 = 206;
 const TIMES_Y: i32 = 234;
 const BUTTONS_Y: i32 = 304;
 const VOLUME: Area = Area { x: C, y: 392, w: 220, h: 56 };
+const DOTS_Y: i32 = 440;
 /// Widest line of text; the round panel leaves about 380 px at the title's height.
 const TEXT_W: i32 = 350;
 
@@ -232,7 +243,32 @@ pub fn step_at(x: i32, y: i32) -> Option<Step> {
     hit(&STEPS, x, y)
 }
 
-pub fn draw(s: &mut impl Surface, link: &Link, player: &Player, pressed: Option<Button>, now: u32) {
+/// Whether a finger is on the words about the track. They lead to its cover, as a swipe does.
+pub fn is_track(y: i32) -> bool {
+    (TITLE_Y - 40..BAR_Y - 16).contains(&y)
+}
+
+/// Which of the two sides of a player this is: its buttons, or the cover.
+fn draw_dots(s: &mut impl Surface, side: usize) {
+    for (at, x) in [C - 9, C + 9].into_iter().enumerate() {
+        shape::disc(s, x, DOTS_Y, 4, if at == side { TEXT } else { TRACK }, BACKGROUND);
+    }
+}
+
+pub fn draw_cover(s: &mut impl Surface, link: &Link, player: &Player, cover: &mut Cover) {
+    clear(s);
+    header(s, link.status(), name(player.id));
+    cover.draw(s);
+    if link.status() == Status::Ready && player.known {
+        let (title, artist) = player.words();
+        line(s, cover::BOTTOM + 28, title, TEXT_W - 30, TEXT);
+        line(s, cover::BOTTOM + 56, artist, 280, MUTED);
+    }
+    draw_dots(s, 1);
+}
+
+/// `covers`: whether there is another side.
+pub fn draw(s: &mut impl Surface, link: &Link, player: &Player, covers: bool, pressed: Option<Button>, now: u32) {
     clear(s);
     header(s, link.status(), name(player.id));
     let ready = link.status() == Status::Ready;
@@ -241,6 +277,9 @@ pub fn draw(s: &mut impl Surface, link: &Link, player: &Player, pressed: Option<
     }
     for spot in &SPOTS {
         draw_button(s, spot, player.playback == Playback::Playing, ready, pressed == Some(spot.what));
+    }
+    if covers {
+        draw_dots(s, 0);
     }
     if let Some((notice, colour)) = notice(link, |action| is_control(action, player)) {
         line(s, VOLUME.y, notice, 300, colour);
@@ -252,12 +291,12 @@ pub fn draw(s: &mut impl Surface, link: &Link, player: &Player, pressed: Option<
 }
 
 fn draw_track(s: &mut impl Surface, player: &Player, now: u32) {
+    let (title, artist) = player.words();
+    line(s, ARTIST_Y, artist, TEXT_W, MUTED);
     if player.playback == Playback::None {
-        line(s, TITLE_Y, words::NOTHING_PLAYING, TEXT_W, TEXT);
-        line(s, ARTIST_Y, words::START_ON_PHONE, TEXT_W, MUTED);
+        line(s, TITLE_Y, title, TEXT_W, TEXT);
         return;
     }
-    let title = if player.title.as_str().is_empty() { words::NO_TITLE } else { player.title.as_str() };
     if LARGE.has(title) && LARGE.width(title) <= TEXT_W {
         LARGE.line(s, TITLE_Y, title, TEXT_W, Ink(TEXT, BACKGROUND));
     } else {
@@ -268,18 +307,17 @@ fn draw_track(s: &mut impl Surface, player: &Player, now: u32) {
             line(s, TITLE_Y - 14 * (count as i32 - 1) + 28 * row as i32, text, TEXT_W - 30, TEXT);
         }
     }
-    line(s, ARTIST_Y, player.artist.as_str(), TEXT_W, MUTED);
     draw_progress(s, player, now);
 }
 
 /// Only what changes every second.
 pub fn draw_progress(s: &mut impl Surface, player: &Player, now: u32) {
     let position = player.position(now);
-    s.rect(C - BAR_HALF, TIMES_Y - 12, 2 * BAR_HALF, 26, BACKGROUND.rgb565());
+    s.rect(C - BAR_HALF, TIMES_Y - 11, 2 * BAR_HALF, 25, BACKGROUND.rgb565());
     let ink = Ink(MUTED, BACKGROUND);
     BODY.draw(s, C - BAR_HALF, TIMES_Y, time(position).as_str(), ink);
     if player.duration > 0 {
-        bar(s, BAR_Y, position as i32, player.duration.into());
+        bar(s, BAR_Y, position as i32, player.duration.into(), player.speed > 0);
         let end = time(player.duration.into());
         BODY.draw(s, C + BAR_HALF - BODY.width(end.as_str()), TIMES_Y, end.as_str(), ink);
     }
@@ -323,7 +361,7 @@ pub fn draw_volume(s: &mut impl Surface, link: &Link, player: &Player, pressed: 
             number(&mut text, level.into());
             text.push(" %");
             LARGE.line(s, 140, text.as_str(), TEXT_W, Ink(TEXT, BACKGROUND));
-            bar(s, BAR_Y, level.into(), 100);
+            bar(s, BAR_Y, level.into(), 100, false);
         }
         None if ready && player.known => line(s, 140, words::VOLUME_FIXED, TEXT_W, MUTED),
         None => {}
@@ -334,8 +372,10 @@ pub fn draw_volume(s: &mut impl Surface, link: &Link, player: &Player, pressed: 
         let fill = if pressed == Some(spot.what) { BUTTON.mix(TEXT, ONE / 4) } else { BUTTON };
         let sign = if on { TEXT } else { MUTED.scale(ONE / 2) };
         shape::disc(s, x, BUTTONS_Y, r, fill, BACKGROUND);
-        let symbol = if spot.what == Step::Less { &QUIETER } else { &LOUDER };
-        symbol.centred(s, x, BUTTONS_Y, Ink(sign, fill));
+        QUIETER.centred(s, x, BUTTONS_Y, Ink(sign, fill));
+        if spot.what == Step::More {
+            shape::rrect(s, x + 16, BUTTONS_Y - 11, 6, 22, 3, sign, fill); // makes a plus of the minus
+        }
     }
     let about = |action: &Action| matches!(action, Action::Volume(id, _) if *id == player.id);
     match notice(link, about) {
@@ -500,12 +540,13 @@ mod tests {
         for (title, artist) in [(wide.as_str(), wide.as_str()), ("Luci della sera", "Studio Aurora"), ("", "")] {
             let track = PlayerState { title, artist, duration: 65535, volume: Some(100), ..state(Playback::Playing) };
             for button in [Button::Previous, Button::PlayPause, Button::Next, Button::Volume] {
-                assert_on_the_panel(|s| draw(s, &link, &player(track), Some(button), 0));
+                assert_on_the_panel(|s| draw(s, &link, &player(track), true, Some(button), 0));
             }
+            assert_on_the_panel(|s| draw_cover(s, &link, &player(track), &mut Cover::new()));
             assert_on_the_panel(|s| draw_volume(s, &link, &player(track), Some(Step::More)));
         }
-        assert_on_the_panel(|s| draw(s, &Link::new(), &Player::new(SPOTIFY), None, 0));
-        assert_on_the_panel(|s| draw(s, &link, &player(state(Playback::None)), None, 0));
+        assert_on_the_panel(|s| draw(s, &Link::new(), &Player::new(SPOTIFY), true, None, 0));
+        assert_on_the_panel(|s| draw(s, &link, &player(state(Playback::None)), false, None, 0));
         assert_on_the_panel(|s| draw_volume(s, &Link::new(), &Player::new(SPOTIFY), None));
     }
 }

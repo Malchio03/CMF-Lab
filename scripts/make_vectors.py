@@ -52,6 +52,9 @@ VALID = [
     ("map", "map", {"part": 1, "parts": 3, "lines": [
         {"route": True, "points": [[0, 0], [0, -20], [35, -101]]}, {"route": False, "points": [[-117, 40], [127, -128]]}]}),
     ("fullest map", "map", {"part": 2, "parts": 3, "lines": [{"route": False, "points": [[i, -i] for i in range(50)]}]}),
+    ("sync a cover", "sync", {"topic": "cover", "player": "metrolist", "part": 72}),
+    ("no cover", "no_cover", {}),
+    ("cover", "cover", {"number": 513, "part": 74, "squares": bytes(range(96)).hex()}),
 ]
 
 INVALID = [
@@ -109,6 +112,12 @@ INVALID = [
     ("empty map with a line", "880000" + "0200000101", "bad_length"),
     ("line with one point", "880001" + "010000", "bad_value"),
     ("line past the end", "880001" + "0300000101", "bad_length"),
+    ("sync a cover without a part", "010501", "bad_length"),
+    ("cover with fewer parts than all", "89004a0102" + "00" * 96, "bad_value"),
+    ("cover part past the end", "894b4b0102" + "00" * 96, "bad_value"),
+    ("cover part that is too short", "89004b0102" + "00" * 95, "bad_length"),
+    ("cover part that is too long", "89004b0102" + "00" * 97, "bad_length"),
+    ("no cover, but a number", "8900000102", "bad_length"),
 ]
 
 

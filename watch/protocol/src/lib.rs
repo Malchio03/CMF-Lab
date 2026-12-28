@@ -58,6 +58,15 @@ pub const STREET_MAX: usize = 48;
 pub const MAP_PARTS_MAX: usize = 3;
 pub const LINES_MAX: usize = PLAIN_MAX - 3;
 
+/// Pixels along a side of a cover, and the bytes of its picture: 8 for each square of 4 by 4 pixels.
+pub const COVER_SIDE: usize = 120;
+pub const COVER_LEN: usize = COVER_SIDE * COVER_SIDE / 2;
+/// A cover comes in so many parts, all of the same length.
+pub const COVER_PARTS: usize = 75;
+pub const COVER_PART_LEN: usize = COVER_LEN / COVER_PARTS;
+/// How many of them answer one SYNC.
+pub const COVER_PARTS_AT_ONCE: usize = 3;
+
 const MAGIC: [u8; 2] = *b"CL";
 const VERSION: u8 = 2;
 

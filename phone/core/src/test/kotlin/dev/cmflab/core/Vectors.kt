@@ -15,7 +15,7 @@ fun JSONObject.bytes(name: String): ByteArray = getString(name).hexToByteArray()
 fun JSONObject.message(): Message {
     fun <T : Enum<T>> oneOf(name: String, values: List<T>) = values.first { it.name == getString(name).uppercase() }
     return when (val kind = getString("kind")) {
-        "sync" -> Message.Sync(oneOf("topic", Topic.entries), optInt("chat"), if (has("player")) oneOf("player", PlayerId.entries) else null, optInt("page"))
+        "sync" -> Message.Sync(oneOf("topic", Topic.entries), optInt("chat"), if (has("player")) oneOf("player", PlayerId.entries) else null, optInt("page", optInt("part")))
         "command" -> Message.Command(
             getInt("id"),
             when (getString("action")) {
@@ -34,6 +34,8 @@ fun JSONObject.message(): Message {
         )
         "no_chats" -> Message.NoChats
         "chat" -> Message.ChatLine(getInt("index"), getInt("count"), getInt("chat"), getString("name"), getString("preview"))
+        "no_cover" -> Message.NoCover
+        "cover" -> Message.CoverPart(getInt("number"), getInt("part"), getString("squares").chunked(2).map { it.toInt(16).toByte() })
         "chat_gone" -> Message.ChatGone(getInt("chat"))
         "chat_text" -> Message.ChatText(getInt("chat"), getInt("page"), getInt("pages"), getInt("part"), getInt("parts"), getString("text"))
         "replies" -> Message.Replies(getBoolean("open"), getJSONArray("texts").map { it as String })

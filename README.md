@@ -16,12 +16,12 @@ With a watch as it was bought, the turns of Google Maps work as notifications.
 |---|---|---|
 | `protocol/` | Specification of the encrypted watch-phone protocol, with test vectors every side must pass | Draft, version 2 |
 | `watch/protocol/` | The protocol in Rust | Tested |
-| `watch/app/` | The watch app: launcher, pairing, music with volume, messages with a keypad, map, settings | Tested in the simulator |
+| `watch/app/` | The watch app: launcher, pairing, music with volume and covers, messages with a keypad, map, settings | Tested in the simulator |
 | `watch/design/` | The sheet of symbols that the watch app is drawn from, and its icon | |
 | `scripts/` | Simulator launcher, protocol in Python, a stand-in for the phone, the generator of letters and symbols | Working |
 | `tests/` | End-to-end tests: the real watch app against the stand-in | Working |
 | `phone/core/` | The phone's side in Kotlin, without Android: encrypted session, the firmware's channel protocol, routes and map drawing | Tested |
-| `phone/app/` | Android companion: pairing, background service, music, WhatsApp messages, navigation, turns of Google Maps as notifications, Bluetooth | Tested in the emulator, Bluetooth with the emulated watch |
+| `phone/app/` | Android companion: pairing, background service, music and covers, WhatsApp messages, navigation, turns of Google Maps as notifications, Bluetooth | Tested in the emulator, Bluetooth with the emulated watch |
 
 [docs/architecture.md](docs/architecture.md) explains how the parts fit together and why.
 

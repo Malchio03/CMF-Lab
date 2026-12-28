@@ -224,7 +224,6 @@ SYMBOLS = {
     "PAUSE": lambda: cut((238, 582, 289, 640), 40),
     "PREVIOUS": lambda: cut((401, 583, 455, 641), 42),
     "SPEAKER": lambda: cut((721, 579, 763, 644), 28),
-    "LOUDER": lambda: cut((721, 579, 802, 644), 44),
     "QUIETER": lambda: cut((887, 579, 966, 644), 44),
     "STRAIGHT": lambda: cut((570, 728, 622, 800), 72),
     "RIGHT": lambda: cut((890, 728, 962, 798), 70),

@@ -82,6 +82,25 @@ class SessionTest(unittest.TestCase):
         self.assertEqual(levels, [70, 65])
         self.assertEqual(phone.volume, 65)
 
+    def test_a_swipe_shows_the_cover_and_the_next_one(self):
+        swipe = "down 330 200; wait 40; move 280 205; wait 40; move 220 205; wait 40; up 220 205; wait 90"
+        script = PAIR + f"{tap('music')}; wait 600; {swipe}; wait 7500; shot cover; wait 7500; shot next; b; wait 300; shot back; b; wait 200; b"
+        watch = self.watch(script, fresh=True)
+        phone = new_phone(self.folder)
+        peer = Peer(watch.port, phone)
+        asked = lambda: [m[3] for m in peer.heard if m[:2] == bytes([cmflab.SYNC, cmflab.TOPICS["cover"]])]
+        end = time.monotonic() + 20
+        while 72 not in asked() and time.monotonic() < end:
+            time.sleep(0.05)
+        self.assertEqual(asked(), list(range(0, 75, 3)))
+        time.sleep(1)
+        phone.players["spotify"].run("next")
+        peer.say([phone.current.seal(message) for message in phone.state()])
+        log = watch.finish()
+        self.assertEqual(asked(), 2 * list(range(0, 75, 3)))
+        self.assertEqual(peer.commands(), [], "a swipe is no tap")
+        self.assertEqual([e["reason"] for e in log if e["ev"] == "end"], ["exit"])
+
     def test_each_player_gets_its_own_commands(self):
         script = PAIR + f"{tap('metrolist')}; wait 600; {tap('play')}; wait 600; shot metrolist; b; wait 200; {tap('music')}; wait 600; {tap('play')}; wait 600"
         watch = self.watch(script, fresh=True)

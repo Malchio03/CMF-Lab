@@ -14,6 +14,7 @@ import json
 import pathlib
 import secrets
 import socket
+import struct
 import sys
 import time
 
@@ -27,6 +28,32 @@ PLAYLIST = [
     ("Perché no?", "Banda di Prova", 185),
     ("A Title Long Enough That It Does Not Fit on One Line", "Test Ensemble", 3723),
 ]
+
+
+def picture(track):
+    """A made-up cover: a sun over the sea, in other colours for each track. Squares of 4 by 4 pixels as in the protocol."""
+    side = cmflab.COVER_SIDE
+    sky, sea, sun = [((250, 120, 60), (30, 30, 90), (255, 230, 150)), ((90, 200, 230), (10, 90, 60), (255, 255, 255)),
+                     ((60, 20, 90), (200, 40, 90), (255, 200, 60))][track]
+
+    def pixel(x, y):
+        if (x - 60) ** 2 + (y - 62) ** 2 < 900 and y < 76:
+            return sun
+        shade = 0.4 + 0.6 * (y / 76 if y < 76 else (side - y) / 44)
+        return tuple(int(c * shade) for c in (sky if y < 76 else sea))
+
+    def packed(colour):
+        return (colour[0] >> 3) << 11 | (colour[1] >> 2) << 5 | colour[2] >> 3
+
+    data = b""
+    for top in range(0, side, 4):
+        for left in range(0, side, 4):
+            pixels = [pixel(left + i % 4, top + i // 4) for i in range(16)]
+            dark, bright = min(pixels, key=sum), max(pixels, key=sum)
+            colours = [dark, bright, *(tuple((2 * a + b) // 3 for a, b in zip(*pair)) for pair in ((dark, bright), (bright, dark)))]
+            bits = sum(min(range(4), key=lambda n: sum((a - b) ** 2 for a, b in zip(p, colours[n]))) << 2 * i for i, p in enumerate(pixels))
+            data += struct.pack("<HHI", packed(dark), packed(bright), bits)
+    return data
 
 
 CHATS = {
@@ -93,6 +120,7 @@ class Phone:
         self.pairing = pairing
         self.current = self.pending = None  # sessions
         self.topic, self.chat, self.player, self.page = "none", None, None, 0
+        self.covers = [picture(track) for track in range(len(PLAYLIST))]
         self.chats, self.sent = dict(CHATS), []
         self.players = {name: Player(track) for track, name in enumerate(cmflab.PLAYERS)}
         self.volume = 40
@@ -126,7 +154,7 @@ class Phone:
             case cmflab.SYNC, body if 1 <= len(body) <= 4:
                 self.topic = {n: t for t, n in cmflab.TOPICS.items()}.get(body[0], "none")
                 self.chat = int.from_bytes(body[1:3], "little")
-                self.player = PLAYERS.get(body[1]) if self.topic == "music" else None
+                self.player = PLAYERS.get(body[1]) if self.topic in ("music", "cover") else None
                 self.page = body[-1]
                 return self.state()
             case cmflab.COMMAND, body if len(body) >= 3:
@@ -136,8 +164,16 @@ class Phone:
         return []
 
     def state(self):
-        if self.topic == "music":
-            return [cmflab.encode("player", player=self.player, volume=self.volume, **self.players[self.player].state())]
+        if self.topic in ("music", "cover"):
+            player = self.players[self.player]
+            state = [cmflab.encode("player", player=self.player, volume=self.volume, **player.state())]
+            if self.topic == "cover" and not self.covers[player.track]:
+                state.append(cmflab.encode("no_cover"))
+            elif self.topic == "cover":
+                data, size = self.covers[player.track], cmflab.COVER_PART_LEN
+                for part in range(self.page, min(self.page + cmflab.COVER_PARTS_AT_ONCE, cmflab.COVER_PARTS)):
+                    state.append(cmflab.encode("cover", number=player.track, part=part, squares=data[size * part:size * (part + 1)].hex()))
+            return state
         if self.topic == "messages":
             lines = [
                 cmflab.encode("chat", index=i, count=len(self.chats), chat=chat, name=name, preview=pages[0].split("\n")[-1])

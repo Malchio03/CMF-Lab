@@ -5,6 +5,9 @@ interface MediaPlayer {
     val id: PlayerId
     val state: Message.Player
 
+    /** The picture of the track, if it has one. */
+    val cover: Cover?
+
     /** Whether the player offers this now: an advertisement, for example, cannot be skipped. */
     fun supports(control: Control): Boolean
 
@@ -15,10 +18,16 @@ interface MediaPlayer {
     fun setVolume(level: Int): Boolean
 }
 
-/** The music screens. [players] are the present ones, the most recently used first, as Android orders them. */
+/** The music screens, and the covers. [players] are the present ones, the most recently used first, as Android orders them. */
 class MusicFeature(private val players: () -> List<MediaPlayer>) : Feature {
     override fun state(shown: Message.Sync): List<Message>? =
-        shown.player?.let { listOf(player(it)?.state ?: Message.Player(it, Playback.NONE)) }
+        shown.player?.let { id ->
+            val player = player(id)
+            listOf(player?.state ?: Message.Player(id, Playback.NONE)) + when (shown.topic) {
+                Topic.COVER -> player?.cover?.parts(shown.page) ?: listOf(Message.NoCover)
+                else -> emptyList()
+            }
+        }
 
     override fun run(action: Action): AckResult? = when (action) {
         is MusicAction -> on(action.player) {

@@ -98,6 +98,16 @@ queue, because Android drops the second of two that overlap.
 A watch with the manufacturer's firmware does not answer as the SDK's does. The companion then closes its connection and
 does not try again until the user starts it: the link belongs to the manufacturer's app.
 
+### A cover comes in small squares, when somebody looks at it
+
+A swipe to the left on the music screen, or a tap on the title, shows the cover. The phone cuts it to a square, makes it
+120 pixels wide and packs it into 7.2 KB, a quarter of the plain pixels. The watch asks for it three messages at a time and draws each part
+as it comes. The rule that maps are never sent as images stays: a cover changes once in a song, a map every second.
+
+The 7.2 KB are borrowed from the loader when the app starts, because the app's own 128 KiB are full. Without
+that memory everything but the cover works. Players that give only an address for the picture have no cover: the phone does
+not load anything for it.
+
 ### Music comes from media sessions, not from each player's own interface
 
 Every Android player that shows controls on the lock screen publishes a `MediaSession`. Reading those covers Spotify,
