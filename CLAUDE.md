@@ -60,6 +60,12 @@ The study book is `~/Desktop/CMF-Lab-guide/CMF-Lab-libro.pdf`: guide 0 (theory) 
    No way back is proven for a real watch whose firmware crashes at the start (researched on 2026-12-28): the screen "Please
    connect to the app to upgrade again" belongs to the main program, crown + charger is unconfirmed, and the chip's USB
    mode (ADFU) was never shown on this model. An update that only broke off has been repaired by others.
+   Stress on 2026-12-28, in the emulator only, asked for by the owner: `stub-v32` passed 30 starts, 24 starts after 48 power cuts,
+   changes of battery and charger, cuts while installing the loader and the app, and while the app was open. The update passed cuts
+   at 5 to 99 %. The stock firmware behaved the same. Script and logs: `~/cmf-emulator/public/stress.py`, `stress-2026-12-28`.
+   It proves little about a watch: the SDK says of `stub-v32` "tested in the emulator only, not on a watch" (its PR 99), and other
+   builds of the SDK's authors passed the emulator and then failed on a watch (its PRs 70 and 124). The bootloader's last
+   write was not tested, because the emulator has no real bootloader. Decide on a version that ran on a Watch Pro 2 first.
 4. Before anybody else gets the apps: the rules for the logos, and the notices of the libraries that are built in.
 
 ## Decisions that are easy to forget
