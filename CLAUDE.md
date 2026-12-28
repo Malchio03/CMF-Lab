@@ -41,7 +41,10 @@ Read `README.md`, `docs/architecture.md` and `protocol/README.md` first. This fi
    2026-12-28 (`docs/firmware-emulator.md`, set up in `~/cmf-emulator`). `--android` does the same with the
    companion's `BleTransport`, also passed. The update to the SDK's firmware, an
    interrupted one and the way back to stock passed there too, but with the emulator's model of the bootloader. Not known: which
-   way the real crown turns the volume, and the model and version of the owner's watch (asked).
+   way the real crown turns the volume. The owner's watch is a Watch Pro 2 with the stock 1.0.0.73 (told on 2026-12-28).
+   The steps are in `14-orologio-vero.pdf`, the files and a script that asks before each write in `~/cmf-emulator`
+   (`public/files`, `orologio.sh`). They use the SDK's firmware `stub-v32` and the loader of 2026-12-24, built from source;
+   `e2e-firmware` passed on them with both phones. No step was run on the watch.
    No way back after a failed update of a real watch is proven; cmf-watch-utils has the stock images.
 4. Before anybody else gets the apps: the rules for the logos, and the notices of the libraries that are built in.
 

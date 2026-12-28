@@ -55,6 +55,10 @@ The step that then writes the program is the emulator's model, not the watch's b
 | It disappears at 50 %, then a second try | The watch asks only for the rest and accepts the image |
 | Back from the SDK's firmware to stock | Accepted, although its version is not newer. The program is the vendor's, byte for byte; it starts |
 
+The same was done with the SDK's published firmware `stub-v32` and the loader `loader-2026-12-24-5300555`, built from their
+source: the update from stock is accepted, and `scripts/e2e-firmware` passes with the fake phone and with the companion. On a
+stock watch, without the SDK's firmware, the companion stops with `UNSUPPORTED` and the watch keeps running.
+
 In the full images only `TEMP.bin` (the program) differs from the vendor's file. The vendor's file, unpacked and packed again
 with the SDK's functions, is identical to the original.
 
