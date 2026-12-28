@@ -24,7 +24,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.concurrent.thread
 import kotlin.math.cos
 
-/** On the watch: pair and open Map. Here: a walk of 300 m to the north and 200 m to the east, with a wrong turn. */
+/** On the watch: pair, open Maps, and in the end "Termina" twice. Here: a walk of 300 m to the north and 200 m to the east, with a wrong turn. */
 @RunWith(AndroidJUnit4::class)
 class NavigationTest : WatchTest() {
     private val locations by lazy { context.getSystemService(LocationManager::class.java) }
@@ -70,8 +70,11 @@ class NavigationTest : WatchTest() {
         assertEquals(1, requests.count { "/routed-foot/" in it })
         assertEquals("one area is enough", 1, requests.count { "/api/interpreter" in it })
         assertTrue(requests.toString(), requests.all { "CMF-Lab-companion/" in it })
+        waitUntil("the end of the trip, from the watch") { WatchService.trip.value == null }
+        WatchService.go(context, Destination("Test Theatre", at(200, 300)), Travel.FOOT)
+        waitUntil("another trip") { WatchService.trip.value != null }
         WatchService.endTrip(context)
-        waitUntil("the end of the trip") { WatchService.trip.value == null }
+        waitUntil("the end of the trip, from the phone") { WatchService.trip.value == null }
     }
 
     /** Walks to a point, in metres, and tells what the companion makes of it. */

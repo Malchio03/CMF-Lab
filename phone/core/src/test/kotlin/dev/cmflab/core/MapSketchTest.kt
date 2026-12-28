@@ -19,9 +19,9 @@ class MapSketchTest {
 
     @Test
     fun `lines end at the edge and come back where they return`() {
-        val line = listOf(Metres(0.0, 0.0), Metres(500.0, 0.0), Metres(500.0, 20.0), Metres(0.0, 20.0))
+        val line = listOf(Metres(0.0, 0.0), Metres(500.0, 0.0), Metres(500.0, 10.0), Metres(0.0, 10.0))
         assertEquals(
-            listOf(listOf(Metres(0.0, 0.0), Metres(116.0, 0.0)), listOf(Metres(116.0, 20.0), Metres(0.0, 20.0))),
+            listOf(listOf(Metres(0.0, 0.0), Metres(116.0, 0.0)), listOf(Metres(116.0, 10.0), Metres(0.0, 10.0))),
             MapSketch.clip(line),
         )
         assertEquals(emptyList<Any>(), MapSketch.clip(listOf(Metres(200.0, -50.0), Metres(200.0, 50.0))))
@@ -49,9 +49,11 @@ class MapSketchTest {
     fun `however many streets there are, the map fits and the route is complete`() {
         val random = Random(1)
         fun somewhere() = at(random.nextInt(-400, 400), random.nextInt(-400, 400))
+        // short enough to be seen as a whole, whatever the direction
+        val route = listOf(start, at(0, 12), at(12, 12))
         repeat(200) {
             val streets = List(random.nextInt(300)) { Street(random.nextInt(3), List(random.nextInt(2, 30)) { somewhere() }) }
-            val parts = MapSketch.draw(start, random.nextDouble(360.0), 1.5, listOf(start, at(0, 50), at(60, 50)), streets)
+            val parts = MapSketch.draw(start, random.nextDouble(360.0), 1.5, route, streets)
             assertTrue(parts.size <= Message.MAP_PARTS_MAX)
             // encoding checks the sizes; decoding gives the same back, so nothing was cut or wrapped around
             assertEquals(parts, parts.map { Message.decode(it.encode()) })

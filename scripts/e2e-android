@@ -17,7 +17,7 @@ import threading
 ROOT = pathlib.Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
 
-from tests.simulator import CODE, Watch, cmflab, connect, tap, typed  # noqa: E402
+from tests.simulator import CODE, Watch, cmflab, connect, tap, typed, written  # noqa: E402
 
 APK = ROOT / "phone/app/build/outputs/apk"
 PACKAGE = "dev.cmflab.companion"
@@ -26,16 +26,16 @@ PAIR = f"wait 200; {tap('music')}; {typed(CODE)}; wait 2500"
 SCENARIOS = {
     "PairingTest": (f"{PAIR}; wait 2000", ["pong"]),
     "MusicTest": (
-        f"{PAIR}; {tap('music')}; wait 1500; shot music; {tap('next')}; wait 1500; shot next; {tap('play')}; wait 1500; shot paused",
+        f"{PAIR}; {tap('music')}; wait 1500; shot music; {tap('next')}; wait 1500; shot next; {tap('play')}; wait 1500; shot paused; c 2; wait 1500; shot volume",
         ["player", "ack"],
     ),
     "MessagesTest": (
-        f"{PAIR}; {tap('messages')}; wait 1500; shot list; {tap('row 2')}; wait 1500; shot chat; {tap('reply')}; wait 400; shot replies; {tap('row 3')}; wait 1500; shot sent",
+        f"{PAIR}; {tap('messages')}; wait 1500; shot list; {tap('row 2')}; wait 1500; shot chat; {tap('quick')}; wait 400; shot replies; {tap('row 3')}; wait 1500; shot sent; {tap('write')}; wait 400; {written('ok')}; wait 1000; {tap('send')}; wait 1500; shot typed",
         ["chat", "chat text", "replies", "ack"],
     ),
     "NavigationTest": (
-        f"{PAIR}; {tap('map')}; " + "; ".join(f"wait 2000; shot map{i}" for i in range(14)),
-        ["directions underway", "map", "directions off_route", "directions arrived"],
+        f"{PAIR}; {tap('map')}; " + "; ".join(f"wait 2000; shot map{i}" for i in range(14)) + f"; {tap('end')}; {tap('end')}; wait 1500; shot ended",
+        ["directions underway", "map", "directions off_route", "directions arrived", "directions idle"],
     ),
 }
 KINDS = {
@@ -63,8 +63,8 @@ class Listener:
             self.said.append(kind + state)
 
     def said_in_order(self, expected):
-        first = [self.said.index(kind) if kind in self.said else None for kind in expected]
-        return None not in first and first == sorted(first)
+        said = iter(self.said)
+        return all(kind in said for kind in expected)    # `in` reads on from where the last one was found
 
 
 def adb(*arguments):

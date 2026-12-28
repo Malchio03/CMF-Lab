@@ -19,7 +19,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.concurrent.CopyOnWriteArrayList
 
-/** On the watch: pair, open Messages, the second chat, "Reply", the third reply. */
+/** On the watch: pair, open WhatsApp, the second chat, the third quick reply, then one that is typed. */
 @RunWith(AndroidJUnit4::class)
 class MessagesTest : WatchTest() {
     private val notifications by lazy { context.getSystemService(NotificationManager::class.java) }
@@ -37,7 +37,7 @@ class MessagesTest : WatchTest() {
     }
 
     @Test
-    fun aReplyFromTheWatchReachesTheRightChat() {
+    fun repliesFromTheWatchReachTheRightChat() {
         instrumentation.uiAutomation.grantRuntimePermission(context.packageName, POST_NOTIFICATIONS)
         context.registerReceiver(messenger, IntentFilter(ACTION), Context.RECEIVER_NOT_EXPORTED)
         notifications.createNotificationChannel(NotificationChannel("chats", "Test chats", NotificationManager.IMPORTANCE_LOW))
@@ -50,9 +50,9 @@ class MessagesTest : WatchTest() {
         post(2, "Ada", "Hai le chiavi?", "Rispondi!")
         allowNotificationAccess()
         WatchService.startIfWanted(context)
-        waitUntil("a reply") { replies.isNotEmpty() }
+        waitUntil("two replies") { replies.size >= 2 }
         Thread.sleep(500) // a doubled reply would arrive now
-        assertEquals(listOf("Zoë: Più tardi"), replies.toList())
+        assertEquals(listOf("Zoë: Più tardi", "Zoë: Ok"), replies.toList())
     }
 
     /** The way messengers do it: MessagingStyle and a button with a text field. */

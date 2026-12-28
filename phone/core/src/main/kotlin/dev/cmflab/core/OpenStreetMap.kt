@@ -6,7 +6,7 @@ import java.net.URLEncoder
 import java.util.Locale
 
 /** How the user travels. [path] is the name of the profile on the routing server, [scale] the metres in a unit of the map. */
-enum class Travel(val path: String, val scale: Double) { FOOT("foot", 1.5), BIKE("bike", 3.0), CAR("car", 4.0) }
+enum class Travel(val path: String, val scale: Double) { FOOT("foot", 2.0), BIKE("bike", 3.5), CAR("car", 5.0) }
 
 /** [name] is short enough for the watch; [address] tells places with the same name apart. */
 data class Destination(val name: String, val place: Place, val address: String = name)

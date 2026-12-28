@@ -110,7 +110,7 @@ class NavigationFeatureTest {
         routes.last()(corner())
         streets.single()(listOf(Street(0, listOf(at(-50, 20), at(50, 20)))))
         val street = shown().filterIsInstance<Message.MapPart>().flatMap { it.lines }.single { !it.route }
-        assertEquals(listOf(-33, 33), street.points.map { it.x })
+        assertEquals(listOf(-25, 25), street.points.map { it.x })
         walk(0, 100, 60_000)
         assertEquals(1, streets.size)
         walk(0, 299, 120_000)

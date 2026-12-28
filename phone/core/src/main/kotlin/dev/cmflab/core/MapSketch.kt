@@ -11,11 +11,11 @@ import kotlin.math.roundToInt
 object MapSketch {
     // What the watch shows of the map, in units of two pixels: see draw() in watch/app/src/map.rs
     private const val SIDE = 116.0
-    private const val TOP = -101.0
-    private const val BOTTOM = 40.0
+    private const val TOP = -47.0
+    private const val BOTTOM = 14.0
 
     /** Metres from the user to the farthest corner, in units. */
-    private const val REACH = 155
+    private const val REACH = 126
 
     /** A detail smaller than this many units is left out. */
     private const val DETAIL = 1.0
