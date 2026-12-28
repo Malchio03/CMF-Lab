@@ -1,5 +1,6 @@
 package dev.cmflab.companion
 
+import android.Manifest.permission.ACCESS_BACKGROUND_LOCATION
 import android.Manifest.permission.ACCESS_COARSE_LOCATION
 import android.Manifest.permission.ACCESS_FINE_LOCATION
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -53,7 +54,7 @@ private val Progress.label
     }
 
 @Composable
-fun NavigationCard(store: Store, locationAllowed: Boolean, locationOn: Boolean, onChange: () -> Unit) {
+fun NavigationCard(store: Store, locationAllowed: Boolean, locationAlways: Boolean, locationOn: Boolean, onChange: () -> Unit) {
     val context = LocalContext.current
     val trip by WatchService.trip.collectAsState()
     val request = rememberLauncherForActivityResult(RequestMultiplePermissions()) { onChange() }
@@ -72,6 +73,11 @@ fun NavigationCard(store: Store, locationAllowed: Boolean, locationOn: Boolean, 
             else -> DestinationSearch(store)
         }
         if (locationAllowed) SpeakSwitch(store)
+        if (locationAllowed && !locationAlways) {
+            Text(stringResource(R.string.navigation_always))
+            // Android does not ask for this one in a dialog: it opens its settings
+            OutlinedButton({ request.launch(arrayOf(ACCESS_BACKGROUND_LOCATION)) }) { Text(stringResource(R.string.navigation_always_open)) }
+        }
     }
 }
 

@@ -43,8 +43,10 @@
     </string-array>
 
     <string name="navigation_title">Navigation</string>
-    <string name="navigation_permission">To show the way on the watch, CMF Lab needs the precise position, only while you are on a trip.</string>
+    <string name="navigation_permission">To show the way on the watch, CMF Lab needs the precise position. It is read only while you are on a trip.</string>
     <string name="navigation_explanation">The way is found by public servers of the OpenStreetMap community. They receive what you search for, where you are and where you go.</string>
+    <string name="navigation_always">To draw the streets on the watch also during a trip in Google Maps, choose “Allow all the time”. The position is read only while Maps navigates, and goes to the server with the streets.</string>
+    <string name="navigation_always_open">Streets with Google Maps</string>
     <string name="navigation_where">Address or place, with the town</string>
     <string name="navigation_search">Search</string>
     <string name="navigation_failed">The server did not answer. Try again in a while.</string>

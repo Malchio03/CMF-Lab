@@ -1,5 +1,6 @@
 package dev.cmflab.companion
 
+import android.Manifest.permission.ACCESS_BACKGROUND_LOCATION
 import android.Manifest.permission.ACCESS_FINE_LOCATION
 import android.content.Context
 import android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -44,6 +45,10 @@ class Locations(private val context: Context, private val handler: Handler, priv
         private const val WALKING = 0.7f
 
         fun isAllowed(context: Context) = context.checkSelfPermission(ACCESS_FINE_LOCATION) == PERMISSION_GRANTED
+
+        /** Also when the companion was not opened: for a trip that begins in another app. */
+        fun isAlwaysAllowed(context: Context) =
+            isAllowed(context) && context.checkSelfPermission(ACCESS_BACKGROUND_LOCATION) == PERMISSION_GRANTED
 
         fun isOn(context: Context) = context.getSystemService(LocationManager::class.java)?.isLocationEnabled == true
     }

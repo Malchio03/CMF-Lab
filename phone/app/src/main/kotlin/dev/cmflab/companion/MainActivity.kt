@@ -97,7 +97,7 @@ private fun CompanionScreen(visits: Int) {
             DevicePermissions(changed)
         } else {
             // what is used every day comes before what is set up once
-            if (status != ConnectionStatus.OFF) NavigationCard(store, state.locationAllowed, state.locationOn, changed)
+            if (status != ConnectionStatus.OFF) NavigationCard(store, state.locationAllowed, state.locationAlways, state.locationOn, changed)
             if (state.watch != null && state.paired) ConnectionCard(state, status, store, changed)
             WatchCard(state, store, changed)
             if (state.watch != null) PairingCard(state, store, changed)
@@ -116,6 +116,7 @@ private class Setup(
     val enabled: Boolean,
     val notificationsAllowed: Boolean,
     val locationAllowed: Boolean,
+    val locationAlways: Boolean,
     val locationOn: Boolean,
 ) {
     class Device(val name: String, val address: String)
@@ -127,7 +128,7 @@ private class Setup(
             val watch = store.watch?.let { address -> bonded.find { it.address == address } ?: Device(address, address) }
             return Setup(
                 allowed, bonded, watch, store.pairing != null, store.enabled, NotificationAccess.isGranted(context),
-                Locations.isAllowed(context), Locations.isOn(context),
+                Locations.isAllowed(context), Locations.isAlwaysAllowed(context), Locations.isOn(context),
             )
         }
 

@@ -41,8 +41,10 @@
     </string-array>
 
     <string name="navigation_title">Navigazione</string>
-    <string name="navigation_permission">Per mostrare la strada sull\'orologio, CMF Lab ha bisogno della posizione precisa, solo durante un tragitto.</string>
+    <string name="navigation_permission">Per mostrare la strada sull\'orologio, CMF Lab ha bisogno della posizione precisa. È letta solo durante un tragitto.</string>
     <string name="navigation_explanation">Il percorso è calcolato da server pubblici della comunità OpenStreetMap. Ricevono ciò che cerchi, dove sei e dove vai.</string>
+    <string name="navigation_always">Per disegnare le strade sull\'orologio anche con Google Maps, scegli “Consenti sempre”. La posizione è letta solo mentre Maps naviga, e va al server delle strade.</string>
+    <string name="navigation_always_open">Strade con Google Maps</string>
     <string name="navigation_where">Indirizzo o luogo, con la città</string>
     <string name="navigation_search">Cerca</string>
     <string name="navigation_failed">Il server non ha risposto. Riprova tra un po\'.</string>

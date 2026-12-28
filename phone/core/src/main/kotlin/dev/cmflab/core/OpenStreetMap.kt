@@ -20,8 +20,8 @@ data class Step(val turn: Turn, val street: String, val at: Int, val exit: Int =
 /** At least two points, and a last step that arrives. */
 data class Route(val points: List<Place>, val steps: List<Step>, val seconds: Double)
 
-/** A way from the map. The smaller [rank], the more it matters. */
-data class Street(val rank: Int, val points: List<Place>)
+/** A way from the map. The smaller [rank], the more it matters. [name] can be empty. */
+data class Street(val rank: Int, val points: List<Place>, val name: String = "")
 
 /** What to ask the servers and what their answers mean. It does not connect to them. */
 object OpenStreetMap {
@@ -90,7 +90,8 @@ object OpenStreetMap {
         (0 until ways.length()).map(ways::getJSONObject).filter { it.has("geometry") }.map { way ->
             val shape = way.getJSONArray("geometry")
             val points = List(shape.length()) { shape.getJSONObject(it).run { Place(getDouble("lat"), getDouble("lon")) } }
-            Street(RANKS[way.getJSONObject("tags").getString("highway")] ?: RANKS.values.max(), points)
+            val tags = way.getJSONObject("tags")
+            Street(RANKS[tags.getString("highway")] ?: RANKS.values.max(), points, tags.optString("name"))
         }.filter { it.points.size >= 2 }
     }
 

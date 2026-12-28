@@ -1,5 +1,8 @@
 package dev.cmflab.companion
 
+import android.Manifest.permission.ACCESS_BACKGROUND_LOCATION
+import android.Manifest.permission.ACCESS_COARSE_LOCATION
+import android.Manifest.permission.ACCESS_FINE_LOCATION
 import android.Manifest.permission.POST_NOTIFICATIONS
 import android.app.Notification
 import android.app.NotificationChannel
@@ -10,6 +13,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.drawable.Icon
+import android.location.LocationManager
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -21,6 +25,7 @@ import java.util.concurrent.atomic.AtomicInteger
 @RunWith(AndroidJUnit4::class)
 class GoogleMapsTest : WatchTest() {
     private val notifications by lazy { context.getSystemService(NotificationManager::class.java) }
+    private val town by lazy { TestTown(context.getSystemService(LocationManager::class.java), store) }
     private val ended = AtomicInteger()
     private val maps = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -30,22 +35,35 @@ class GoogleMapsTest : WatchTest() {
     }
 
     override fun clean() {
+        town.close()
         notifications.cancel(ID)
         context.unregisterReceiver(maps)
     }
 
     @Test
     fun theWatchShowsWhatGoogleMapsSays() {
-        instrumentation.uiAutomation.grantRuntimePermission(context.packageName, POST_NOTIFICATIONS)
+        // the companion is never on the screen here
+        for (permission in listOf(POST_NOTIFICATIONS, ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION, ACCESS_BACKGROUND_LOCATION)) {
+            instrumentation.uiAutomation.grantRuntimePermission(context.packageName, permission)
+        }
+        shell("appops set ${context.packageName} android:mock_location allow")
+        town.open()
         context.registerReceiver(maps, IntentFilter(ACTION), Context.RECEIVER_NOT_EXPORTED)
         notifications.createNotificationChannel(NotificationChannel(CHANNEL, "Test navigation", NotificationManager.IMPORTANCE_LOW))
-        post("350\u00A0m · Turn right toward First Street", 0) // before the companion was started
+        post("250\u00A0m · Turn right onto Second Street", 0) // before the companion was started
         allowNotificationAccess()
         WatchService.startIfWanted(context)
         waitUntil("the watch") { WatchService.connection.value == ConnectionStatus.OPEN }
-        Thread.sleep(5500) // the finger opens "Map" and takes the first picture
-        post("Turn right toward First Street", 340)
-        Thread.sleep(2500)
+        repeat(11) { // the finger opens "Map" and takes the first picture
+            town.walk(0, 45 + it / 2, heading = 0f)
+            Thread.sleep(500)
+        }
+        post("40\u00A0m · Turn right onto Second Street", 210)
+        repeat(5) {
+            town.walk(0, 260 + it, heading = 0f)
+            Thread.sleep(500)
+        }
+        assertEquals("one area is enough", 1, town.requests.size)
         post("60\u00A0m · Test Theatre", 700)
         waitUntil("the end, from the watch") { ended.get() > 0 }
         Thread.sleep(1500) // a doubled command would arrive now, and the watch has to see the end

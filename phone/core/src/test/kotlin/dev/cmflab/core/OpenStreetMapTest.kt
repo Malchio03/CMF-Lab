@@ -62,6 +62,8 @@ class OpenStreetMapTest {
         val streets = checkNotNull(OpenStreetMap.streets("""{"elements":[${way("primary")},${way("residential")},${way("path")},${way("new")}]}"""))
         assertEquals(listOf(0, 1, 2, 2), streets.map { it.rank })
         assertEquals(listOf(Place(1.0, 2.0), Place(1.5, 2.0)), streets[0].points)
+        assertEquals("", streets[0].name)
+        assertEquals("Via Uno", OpenStreetMap.streets("""{"elements":[${way("primary\",\"name\":\"Via Uno")}]}""")?.single()?.name)
     }
 
     @Test

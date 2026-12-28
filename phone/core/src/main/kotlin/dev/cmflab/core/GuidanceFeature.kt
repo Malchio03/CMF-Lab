@@ -5,11 +5,12 @@ import java.time.temporal.ChronoUnit
 import kotlin.math.roundToInt
 
 /**
- * What another navigation app says about the way: only what its notification shows, so there is no map.
+ * What another navigation app says about the way: only what its notification shows, so not its route.
  *
- * [words] is the street if the [turn] is known, and else the whole instruction. [metres] is null if the app does not say how far.
+ * [words] is the street if the [turn] is known, and else the whole instruction. [onto] is whether the turn leads into that
+ * street, and not only toward it. [metres] is null if the app does not say how far.
  */
-data class Guidance(val turn: Turn, val metres: Int?, val words: String, val arrival: LocalTime?, val remaining: Long)
+data class Guidance(val turn: Turn, val metres: Int?, val words: String, val arrival: LocalTime?, val remaining: Long, val onto: Boolean = false)
 
 /**
  * Reads the notification of Google Maps. Its form is not documented and can change with any update. What is not understood
@@ -34,7 +35,7 @@ object GoogleMaps {
         """at the roundabout|enter the roundabout|alla rotonda""" to Turn.ROUNDABOUT,
         """continue|head|go straight|continua|prosegui|procedi""" to Turn.STRAIGHT,
     ).map { (words, turn) -> Regex("^($words)\\b", RegexOption.IGNORE_CASE) to turn }
-    private val BEFORE_STREET = Regex(""" (onto|to stay on|towards?|su|per rimanere su|verso|in direzione) """)
+    private val BEFORE_STREET = Regex(""" (?:(onto|to stay on|su|per rimanere su)|towards?|verso|in direzione) """)
 
     /** [done] and [whole] are metres on the notification's progress bar, or 0. Null if the notification says nothing. */
     fun read(title: String?, text: String?, subText: String?, done: Int, whole: Int): Guidance? {
@@ -52,6 +53,7 @@ object GoogleMaps {
             turn, distance?.let { metres(it.groupValues[1], it.groupValues[2]) },
             street?.let { words.substring(it.range.last + 1) } ?: words,
             time(plain(subText)), (whole - done).coerceAtLeast(0).toLong(),
+            onto = street?.groups?.get(1) != null,
         )
     }
 
@@ -72,17 +74,51 @@ object GoogleMaps {
     }
 }
 
-/** The map screen while another app shows the way. It comes before [NavigationFeature], which has the screen otherwise. */
-class GuidanceFeature(private val now: () -> LocalTime = LocalTime::now, private val onChange: () -> Unit) : Feature {
+/**
+ * The map screen while another app shows the way. It comes before [NavigationFeature], which has the screen otherwise. If
+ * the companion may know the position, the streets around the user are drawn too.
+ */
+class GuidanceFeature(source: MapSource, private val now: () -> LocalTime = LocalTime::now, private val onChange: () -> Unit) : Feature {
+    private val surroundings = Surroundings(source, onChange)
+    private var here: Place? = null
+    private var heading: Double? = null
+    private var travel: Travel? = null
+
+    /** Whether positions are of any use now. */
+    val needsPositions get() = guidance != null
+
     private var guidance: Guidance? = null
     private var end: (() -> AckResult)? = null
 
     /** Null when the other app has stopped. [end] stops it, if it has a button for that. */
     fun show(guidance: Guidance?, end: (() -> AckResult)? = null) {
         val changed = guidance != this.guidance
+        if (guidance == null) {
+            here = null
+            heading = null
+            travel = null
+        }
         this.guidance = guidance
         this.end = end
         if (changed) onChange()
+    }
+
+    /** [now] is milliseconds of any clock that does not jump. */
+    fun moved(fix: Fix, now: Long) {
+        val guidance = guidance ?: return
+        if (fix.accuracy > NavigationFeature.VAGUE) return
+        here = fix.place
+        heading = fix.heading ?: heading
+        travel = travel ?: travel(guidance)
+        travel?.let { surroundings.moved(fix.place, it, now) }
+        onChange()
+    }
+
+    /** The other app does not say how the user travels, but how far it is and how long it takes. It stays the same for a trip. */
+    private fun travel(guidance: Guidance): Travel? {
+        if (guidance.arrival == null || guidance.remaining == 0L) return null // it is still looking for the way
+        val speed = guidance.remaining / 60.0 / minutes(guidance.arrival).coerceAtLeast(1)
+        return if (speed < WALKING) Travel.FOOT else if (speed < CYCLING) Travel.BIKE else Travel.CAR
     }
 
     override fun run(action: Action): AckResult? {
@@ -92,9 +128,18 @@ class GuidanceFeature(private val now: () -> LocalTime = LocalTime::now, private
 
     override fun state(shown: Message.Sync): List<Message>? {
         if (shown.topic != Topic.MAP) return null
-        val (turn, metres, words, arrival, remaining) = guidance ?: return null
+        val guidance = guidance ?: return null
+        val (turn, metres, words, arrival, remaining) = guidance
         val directions = Message.Directions(Progress.UNDERWAY, turn, metres ?: 0, remaining, minutes(arrival), words)
-        return listOf(directions, Message.MapPart(0, 0, emptyList()))
+        return listOf(directions) + map(guidance)
+    }
+
+    private fun map(guidance: Guidance): List<Message.MapPart> {
+        val (here, travel) = (here ?: return NO_MAP) to (travel ?: return NO_MAP)
+        val way = NextStreet.find(here, heading, guidance, surroundings.streets)
+        // who has not moved yet looks along the way, or to the north
+        val up = heading ?: if (way.size >= 2) Plane(way[0]).of(way[1]).heading else 0.0
+        return MapSketch.draw(here, up, travel.scale, way, surroundings.streets)
     }
 
     private fun minutes(arrival: LocalTime?): Int {
@@ -105,6 +150,11 @@ class GuidanceFeature(private val now: () -> LocalTime = LocalTime::now, private
 
     private companion object {
         const val DAY = 24 * 60
+        val NO_MAP = listOf(Message.MapPart(0, 0, emptyList()))
+
+        /** Metres in a second, on average with all stops. */
+        const val WALKING = 2.0
+        const val CYCLING = 5.0
 
         /** Minutes for which a time in the past is an arrival that was due, and not one tomorrow. */
         const val LATE = 30

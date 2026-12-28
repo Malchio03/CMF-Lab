@@ -8,6 +8,8 @@
     <!-- the way to a destination: position, and the servers with the map -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- the streets around the user on a trip that begins in Google Maps, while this app is closed -->
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- keeping the connection while the app is not on the screen -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />

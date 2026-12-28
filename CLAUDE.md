@@ -82,6 +82,9 @@ Read `README.md`, `docs/architecture.md` and `protocol/README.md` first. This fi
   owner asked for it on 2026-12-28, so as not to depend on the companion for maps. Tried in the emulator with the real app,
   26.50.01 (the owner's version, English), on a made-up walk; "End" on the watch ended it there. The Italian phrases are a
   guess. Unknown words get no arrow. Tests for the phone: `12-google-maps.pdf`.
+- The owner wanted to see the road too (2026-12-28), and Maps does not give its route. `NextStreet` marks only the next turn, if name,
+  distance and direction agree with OpenStreetMap; needs "Allow all the time" for the position. Tried with the recorded words
+  of Maps on the real streets of Milan, not with Maps itself running. The 26.14 form has no metres left, so it gets no map.
 - `scripts/e2e-android` decrypts what the phone says and checks its order, because the watch gives nothing back for a
   map.
 - In tests use 127.0.0.1: Android's default loopback address is IPv6.

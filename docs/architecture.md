@@ -154,7 +154,17 @@ companion is silent. If the companion has a trip of its own at the same time, th
 `GoogleMaps` in `core` reads the texts. Their form is not documented and has changed before, so what it does not
 recognise goes to the watch in the words of Maps, without an arrow: a wrong turn is worse than none. The turn is
 recognised in English, as checked with the app; the Italian phrases are not confirmed. The notification has no
-position and no route, so there is no map. The companion's own navigation, which has one, remains for that.
+position and no route.
+
+The map around the user is therefore the companion's own: position from Android, streets from OpenStreetMap. `NextStreet`
+looks for the street that Maps names, also in its short form ("P.za" for "Piazza"), and marks the way to the turn and 80 m
+into that street, but only if the distance and the direction of the turn agree with the map. If not, only the streets are
+drawn. The whole route is not shown, because nobody knows it: routing to the same destination would need the destination,
+which Maps does not tell, and could choose another way.
+
+Such a trip begins while the companion is closed, and then Android gives the position only to an app that may have it "all
+the time". Without that permission the watch shows the directions alone. The position is read only while Maps navigates;
+the server with the streets learns the area.
 
 The alternatives were reading the screen (the accessibility service sees everything the user does) and comparing the
 picture of the arrow, which changes with every new design.
@@ -182,7 +192,7 @@ The servers learn what the user searches for, where they are and where they go. 
 search. The position is read only during a trip, and neither it nor the destination is stored or logged.
 
 The service declares the type `location` only during a trip and only when the user starts one with the companion on the
-screen. That is why no permission for the position "all the time" is needed.
+screen. That is why these trips need no permission for the position "all the time".
 
 ### Commands run at most once
 

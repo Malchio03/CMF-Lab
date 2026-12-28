@@ -30,7 +30,7 @@ class NavigationFeature(private val source: MapSource, private val say: (Announc
                 askAgainAt = now + ROUTE_EVERY_MS
                 source.route(fix.place, destination.place, travel) { answered(it) }
             }
-            surroundings(fix.place, now)
+            surroundings.moved(fix.place, travel, now)
         }
 
         fun speak() {
@@ -49,10 +49,7 @@ class NavigationFeature(private val source: MapSource, private val say: (Announc
     }
 
     private var trip: Trip? = null
-    private var streets = emptyList<Street>()
-    private var streetsArea: Area? = null
-    private var streetsAsking = false
-    private var streetsAskAgainAt = Long.MIN_VALUE
+    private val surroundings = Surroundings(source, onChange)
 
     /** Whether positions are of any use now. */
     val needsPositions get() = trip.let { it != null && it.follower?.hasArrived != true }
@@ -68,26 +65,6 @@ class NavigationFeature(private val source: MapSource, private val say: (Announc
         trip.moved(fix, now)
         trip.speak()
         onChange()
-    }
-
-    /** New streets when the user comes near the edge of the ones that are there. */
-    private fun surroundings(here: Place, now: Long) {
-        val travel = trip?.travel ?: return
-        val reach = MapSketch.reach(travel)
-        val covered = streetsArea?.let { distance(it.centre, here) + reach <= it.reach } == true
-        if (covered || streetsAsking || now < streetsAskAgainAt) return
-        streetsAsking = true
-        streetsAskAgainAt = now + STREETS_EVERY_MS
-        // twice the view: a new request only every few hundred metres
-        val area = Area(here, STREETS_REACH * reach)
-        source.streets(area, travel) { found ->
-            streetsAsking = false
-            if (found != null) {
-                streets = found
-                streetsArea = area
-                onChange()
-            }
-        }
     }
 
     override fun run(action: Action): AckResult? {
@@ -120,16 +97,14 @@ class NavigationFeature(private val source: MapSource, private val say: (Announc
         )
         val scale = trip.travel.scale
         val ahead = follower.ahead(2 * MapSketch.reach(trip.travel))
-        return listOf(directions) + MapSketch.draw(fix.place, trip.heading, scale, ahead, streets)
+        return listOf(directions) + MapSketch.draw(fix.place, trip.heading, scale, ahead, surroundings.streets)
     }
 
-    private companion object {
+    internal companion object {
         /** The servers are shared by everybody: rarely, even if the user wanders about. */
-        const val ROUTE_EVERY_MS = 20_000L
-        const val STREETS_EVERY_MS = 30_000L
+        private const val ROUTE_EVERY_MS = 20_000L
 
         /** Metres. A position this inexact says nothing about the side of the street. */
         const val VAGUE = 60.0
-        const val STREETS_REACH = 2.0
     }
 }

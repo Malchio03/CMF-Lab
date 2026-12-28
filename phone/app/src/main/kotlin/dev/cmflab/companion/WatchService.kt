@@ -61,8 +61,8 @@ class WatchService : Service(), Transport.Listener, NotificationAccess.Observer 
     private lateinit var media: MediaSessions
     private lateinit var conversations: Conversations
     private lateinit var navigation: NavigationFeature
-    private val guidance = GuidanceFeature(onChange = ::changed)
-    private val otherNavigation = OtherNavigation(guidance)
+    private lateinit var guidance: GuidanceFeature
+    private lateinit var otherNavigation: OtherNavigation
     private lateinit var locations: Locations
     private lateinit var voice: Voice
     private var access: NotificationAccess? = null
@@ -81,7 +81,10 @@ class WatchService : Service(), Transport.Listener, NotificationAccess.Observer 
         handler = Handler(thread.looper)
         store = Store(this)
         voice = Voice(this, store, handler)
-        navigation = NavigationFeature(MapServers(store) { handler.post(it) }, voice::say, ::navigated)
+        val maps = MapServers(store) { handler.post(it) }
+        navigation = NavigationFeature(maps, voice::say, ::navigated)
+        guidance = GuidanceFeature(maps, onChange = ::navigated)
+        otherNavigation = OtherNavigation(guidance)
         locations = Locations(this, handler, ::moved)
         val generation = store.generation
         session = store.pairing?.let { WatchSession(it, features(), SystemClock::elapsedRealtime) { id -> store.remember(generation, id) } }
@@ -177,19 +180,24 @@ class WatchService : Service(), Transport.Listener, NotificationAccess.Observer 
         session?.changed()?.let(transport::send)
     }
 
-    private fun moved(fix: Fix) = navigation.moved(fix, SystemClock.elapsedRealtime())
+    private fun moved(fix: Fix) {
+        navigation.moved(fix, SystemClock.elapsedRealtime())
+        guidance.moved(fix, SystemClock.elapsedRealtime())
+    }
 
     private fun navigated() {
         changed()
-        val needed = navigation.needsPositions
+        // a trip in Google Maps begins while the companion is closed, and then Android wants more than the usual permission
+        val always = guidance.needsPositions && Locations.isAlwaysAllowed(this)
+        val needed = navigation.needsPositions || always
         locations.follow(needed)
         if (navigation.destination == null) voice.stop()
         val trip = navigation.destination?.let { TripStatus(it.name, navigation.progress) }
         mainExecutor.execute {
             if (thread == null) return@execute
             currentTrip.value = trip
-            if (locating && !needed) {
-                locating = false
+            if (locating && !needed || !locating && always) {
+                locating = needed
                 showInForeground(status.value)
             }
         }
