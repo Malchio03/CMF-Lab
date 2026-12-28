@@ -12,10 +12,10 @@ class GuidanceFeatureTest {
     fun `the form of 26_50`() {
         val noon = LocalTime.of(12, 35)
         assertEquals(
-            Guidance(Turn.LEFT, 90, "First Street", noon, 1000, onto = true),
+            Guidance(Turn.LEFT, 90, "First Street", noon, 1000, onto = true, instruction = "Turn left onto First Street"),
             GoogleMaps.read("90\u00A0m · Turn left onto First Street", null, "Arrive 12:35\u202FPM", 200, 1200),
         )
-        assertEquals(Guidance(Turn.STRAIGHT, null, "First Street", noon, 0), read("Head toward First Street", null, "Arrive 12:35"))
+        assertEquals(Guidance(Turn.STRAIGHT, null, "First Street", noon, 0, instruction = "Head toward First Street"), read("Head toward First Street", null, "Arrive 12:35"))
         assertEquals(Guidance(Turn.UNKNOWN, 160, "Test Theatre", null, 0), read("160\u00A0m · Test Theatre"))
     }
 

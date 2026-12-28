@@ -6,10 +6,13 @@ import android.service.notification.StatusBarNotification
 import android.util.Log
 import dev.cmflab.core.AckResult
 import dev.cmflab.core.GoogleMaps
-import dev.cmflab.core.GuidanceFeature
+import dev.cmflab.core.Guidance
 
-/** Follows the notification that Google Maps shows while it navigates. Its texts say where the user is, so they are never logged. */
-class OtherNavigation(private val feature: GuidanceFeature) {
+/**
+ * Follows the notification that Google Maps shows while it navigates. Its texts say where the user is, so they are never
+ * logged. [show] gets what it says, or null when it is gone, and what presses its button to end the trip, if it has one.
+ */
+class OtherNavigation(private val show: (Guidance?, (() -> AckResult)?) -> Unit) {
     /** The notification that is followed. */
     private var key: String? = null
 
@@ -33,7 +36,7 @@ class OtherNavigation(private val feature: GuidanceFeature) {
         )
         key = posted.key
         val button = notification.actions.orEmpty().firstOrNull { it.actionIntent != null && END.containsMatchIn(it.title ?: "") }
-        feature.show(guidance, button?.let { { press(it.actionIntent) } })
+        show(guidance, button?.let { { press(it.actionIntent) } })
     }
 
     fun removed(notification: StatusBarNotification) {
@@ -42,7 +45,7 @@ class OtherNavigation(private val feature: GuidanceFeature) {
 
     private fun stopped() {
         key = null
-        feature.show(null)
+        show(null, null)
     }
 
     private fun isNavigation(posted: StatusBarNotification) =

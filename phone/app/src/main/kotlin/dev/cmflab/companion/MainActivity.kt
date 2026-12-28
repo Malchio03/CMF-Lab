@@ -101,7 +101,8 @@ private fun CompanionScreen(visits: Int) {
             if (state.watch != null && state.paired) ConnectionCard(state, status, store, changed)
             WatchCard(state, store, changed)
             if (state.watch != null) PairingCard(state, store, changed)
-            if (state.watch != null) AccessCard(state)
+            AccessCard(state)
+            if (state.notificationsAllowed) TurnsCard(store)
             if (state.watch != null && state.notificationsAllowed) MessagesCard(store)
         }
     }
@@ -214,7 +215,7 @@ private fun CodeDialog(code: PairingCode, onDone: () -> Unit) {
     )
 }
 
-/** For the music and the messages. Only the system's own settings can grant this. */
+/** For the music, the messages and Google Maps. Only the system's own settings can grant this. */
 @Composable
 private fun AccessCard(state: Setup) {
     val context = LocalContext.current
@@ -253,6 +254,23 @@ private fun MessagesCard(store: Store) {
                 }
             }, Modifier.fillMaxWidth(), singleLine = true)
         }
+    }
+}
+
+/** For a watch as it was bought: it needs neither CMF Lab on the watch nor a pairing with it. */
+@Composable
+private fun TurnsCard(store: Store) {
+    val context = LocalContext.current
+    var shown by remember { mutableStateOf(store.turnAlerts) }
+    Section(R.string.turns_title) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.turns_explanation), Modifier.weight(1f).padding(end = 12.dp))
+            Switch(shown, {
+                shown = it
+                store.turnAlerts = it
+            })
+        }
+        if (shown) OutlinedButton({ TurnNotifications.tryOut(context) }) { Text(stringResource(R.string.turns_try)) }
     }
 }
 

@@ -8,9 +8,38 @@ import kotlin.math.roundToInt
  * What another navigation app says about the way: only what its notification shows, so not its route.
  *
  * [words] is the street if the [turn] is known, and else the whole instruction. [onto] is whether the turn leads into that
- * street, and not only toward it. [metres] is null if the app does not say how far.
+ * street, and not only toward it. [metres] is null if the app does not say how far. [instruction] is always the whole one.
  */
-data class Guidance(val turn: Turn, val metres: Int?, val words: String, val arrival: LocalTime?, val remaining: Long, val onto: Boolean = false)
+data class Guidance(
+    val turn: Turn, val metres: Int?, val words: String, val arrival: LocalTime?, val remaining: Long,
+    val onto: Boolean = false, val instruction: String = words,
+) {
+    /** Until the arrival, or null if the app does not tell it. */
+    internal fun minutes(now: LocalTime): Int? {
+        if (arrival == null) return null
+        val minutes = Math.floorMod(ChronoUnit.MINUTES.between(now.truncatedTo(ChronoUnit.MINUTES), arrival), DAY)
+        return if (minutes > DAY - LATE) 0 else minutes
+    }
+
+    /** The other app does not say how the user travels, but how far it is and how long it takes. Null while it looks for the way. */
+    internal fun travel(now: LocalTime): Travel? {
+        val minutes = minutes(now) ?: return null
+        if (remaining == 0L) return null
+        val speed = remaining / 60.0 / minutes.coerceAtLeast(1)
+        return if (speed < WALKING) Travel.FOOT else if (speed < CYCLING) Travel.BIKE else Travel.CAR
+    }
+
+    private companion object {
+        const val DAY = 24 * 60
+
+        /** Minutes for which a time in the past is an arrival that was due, and not one tomorrow. */
+        const val LATE = 30
+
+        /** Metres in a second, on average with all stops. */
+        const val WALKING = 2.0
+        const val CYCLING = 5.0
+    }
+}
 
 /**
  * Reads the notification of Google Maps. Its form is not documented and can change with any update. What is not understood
@@ -53,7 +82,7 @@ object GoogleMaps {
             turn, distance?.let { metres(it.groupValues[1], it.groupValues[2]) },
             street?.let { words.substring(it.range.last + 1) } ?: words,
             time(plain(subText)), (whole - done).coerceAtLeast(0).toLong(),
-            onto = street?.groups?.get(1) != null,
+            onto = street?.groups?.get(1) != null, instruction = words,
         )
     }
 
@@ -103,22 +132,15 @@ class GuidanceFeature(source: MapSource, private val now: () -> LocalTime = Loca
         if (changed) onChange()
     }
 
-    /** [now] is milliseconds of any clock that does not jump. */
-    fun moved(fix: Fix, now: Long) {
+    /** [at] is milliseconds of any clock that does not jump. */
+    fun moved(fix: Fix, at: Long) {
         val guidance = guidance ?: return
         if (fix.accuracy > NavigationFeature.VAGUE) return
         here = fix.place
         heading = fix.heading ?: heading
-        travel = travel ?: travel(guidance)
-        travel?.let { surroundings.moved(fix.place, it, now) }
+        travel = travel ?: guidance.travel(now()) // it stays the same for a trip
+        travel?.let { surroundings.moved(fix.place, it, at) }
         onChange()
-    }
-
-    /** The other app does not say how the user travels, but how far it is and how long it takes. It stays the same for a trip. */
-    private fun travel(guidance: Guidance): Travel? {
-        if (guidance.arrival == null || guidance.remaining == 0L) return null // it is still looking for the way
-        val speed = guidance.remaining / 60.0 / minutes(guidance.arrival).coerceAtLeast(1)
-        return if (speed < WALKING) Travel.FOOT else if (speed < CYCLING) Travel.BIKE else Travel.CAR
     }
 
     override fun run(action: Action): AckResult? {
@@ -129,8 +151,8 @@ class GuidanceFeature(source: MapSource, private val now: () -> LocalTime = Loca
     override fun state(shown: Message.Sync): List<Message>? {
         if (shown.topic != Topic.MAP) return null
         val guidance = guidance ?: return null
-        val (turn, metres, words, arrival, remaining) = guidance
-        val directions = Message.Directions(Progress.UNDERWAY, turn, metres ?: 0, remaining, minutes(arrival), words)
+        val minutes = guidance.minutes(now()) ?: Message.MINUTES_UNKNOWN
+        val directions = Message.Directions(Progress.UNDERWAY, guidance.turn, guidance.metres ?: 0, guidance.remaining, minutes, guidance.words)
         return listOf(directions) + map(guidance)
     }
 
@@ -142,21 +164,7 @@ class GuidanceFeature(source: MapSource, private val now: () -> LocalTime = Loca
         return MapSketch.draw(here, up, travel.scale, way, surroundings.streets)
     }
 
-    private fun minutes(arrival: LocalTime?): Int {
-        if (arrival == null) return Message.MINUTES_UNKNOWN
-        val minutes = Math.floorMod(ChronoUnit.MINUTES.between(now().truncatedTo(ChronoUnit.MINUTES), arrival), DAY)
-        return if (minutes > DAY - LATE) 0 else minutes
-    }
-
     private companion object {
-        const val DAY = 24 * 60
         val NO_MAP = listOf(Message.MapPart(0, 0, emptyList()))
-
-        /** Metres in a second, on average with all stops. */
-        const val WALKING = 2.0
-        const val CYCLING = 5.0
-
-        /** Minutes for which a time in the past is an arrival that was due, and not one tomorrow. */
-        const val LATE = 30
     }
 }

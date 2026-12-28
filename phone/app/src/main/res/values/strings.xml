@@ -91,6 +91,12 @@
     <string name="server_routing">Routes (OSRM)</string>
     <string name="server_streets">Streets (Overpass)</string>
 
+    <string name="turns_title">Turns as notifications</string>
+    <string name="turns_explanation">For a watch without CMF Lab: each turn of Google Maps becomes a notification, up to twice. The app of your watch has to pass on the notifications of CMF Lab.</string>
+    <string name="turns_try">Send an example</string>
+    <string name="turns_example">Turn right onto Example Street</string>
+    <string name="turns_channel">Turns of Google Maps</string>
+
     <string name="connection_title">Connection</string>
     <string name="start">Start</string>
     <string name="stop">Stop</string>

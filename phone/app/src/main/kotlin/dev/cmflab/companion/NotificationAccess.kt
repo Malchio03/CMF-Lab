@@ -19,18 +19,24 @@ class NotificationAccess : NotificationListenerService() {
         fun onRemoved(notification: StatusBarNotification)
     }
 
+    /** Here and not in [WatchService], which only runs for a watch with CMF Lab on it. */
+    private val turns by lazy { TurnNotifications(this, Store(this)).let { OtherNavigation { guidance, _ -> it.show(guidance) } } }
+
     override fun onListenerConnected() {
         connected = this
+        turns.present(present())
         observer?.onAccess(this)
     }
 
     override fun onListenerDisconnected() = lost()
 
     override fun onNotificationPosted(notification: StatusBarNotification) {
+        turns.posted(notification)
         observer?.onPosted(notification)
     }
 
     override fun onNotificationRemoved(notification: StatusBarNotification) {
+        turns.removed(notification)
         observer?.onRemoved(notification)
     }
 

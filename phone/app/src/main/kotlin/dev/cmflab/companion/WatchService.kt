@@ -84,7 +84,7 @@ class WatchService : Service(), Transport.Listener, NotificationAccess.Observer 
         val maps = MapServers(store) { handler.post(it) }
         navigation = NavigationFeature(maps, voice::say, ::navigated)
         guidance = GuidanceFeature(maps, onChange = ::navigated)
-        otherNavigation = OtherNavigation(guidance)
+        otherNavigation = OtherNavigation(guidance::show)
         locations = Locations(this, handler, ::moved)
         val generation = store.generation
         session = store.pairing?.let { WatchSession(it, features(), SystemClock::elapsedRealtime) { id -> store.remember(generation, id) } }

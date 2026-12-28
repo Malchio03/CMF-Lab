@@ -64,6 +64,11 @@ class Store(private val context: Context) {
         get() = preferences.getBoolean("speak", true)
         set(value) = preferences.edit { putBoolean("speak", value) }
 
+    /** Whether the turns of Google Maps become notifications. Off until the user turns it on: CMF Lab on the watch shows them better. */
+    var turnAlerts: Boolean
+        get() = preferences.getBoolean("turn_alerts", false)
+        set(value) = preferences.edit { putBoolean("turn_alerts", value) }
+
     var travel: Travel
         get() = Travel.entries.find { it.name == preferences.getString("travel", null) } ?: Travel.FOOT
         set(value) = preferences.edit { putString("travel", value.name) }

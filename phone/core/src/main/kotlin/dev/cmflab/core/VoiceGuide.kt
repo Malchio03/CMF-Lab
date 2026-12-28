@@ -9,23 +9,24 @@ sealed interface Announcement {
     data object Arrived : Announcement
 }
 
+/** Metres before a turn at which it is told again. They grow with the speed: somebody in a car has to change lanes. */
+internal val Travel.soon: Double
+    get() = when (this) {
+        Travel.FOOT -> 40.0
+        Travel.BIKE -> 120.0
+        Travel.CAR -> 400.0
+    }
+
 /**
  * Decides when to speak on one trip. Each turn is told up to three times: when it becomes the next one, some time before
  * it, and when it is there. More would be noise, and the watch shows the rest.
  */
 class VoiceGuide(travel: Travel) {
-    /** Metres before a turn. They grow with the speed: somebody in a car has to change lanes. */
-    private val soon: Double
-    private val now: Double
-
-    init {
-        val (soon, now) = when (travel) {
-            Travel.FOOT -> 40.0 to 12.0
-            Travel.BIKE -> 120.0 to 30.0
-            Travel.CAR -> 400.0 to 60.0
-        }
-        this.soon = soon
-        this.now = now
+    private val soon = travel.soon
+    private val now = when (travel) {
+        Travel.FOOT -> 12.0
+        Travel.BIKE -> 30.0
+        Travel.CAR -> 60.0
     }
 
     private enum class Stage { NOTHING, FIRST, SOON, NOW }

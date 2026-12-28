@@ -89,6 +89,12 @@
     <string name="server_routing">Percorsi (OSRM)</string>
     <string name="server_streets">Strade (Overpass)</string>
 
+    <string name="turns_title">Svolte come notifiche</string>
+    <string name="turns_explanation">Per un orologio senza CMF Lab: ogni svolta di Google Maps diventa una notifica, al massimo due volte. L\'app dell\'orologio deve inoltrare le notifiche di CMF Lab.</string>
+    <string name="turns_try">Invia un esempio</string>
+    <string name="turns_example">Svolta a destra in Via Esempio</string>
+    <string name="turns_channel">Svolte di Google Maps</string>
+
     <string name="connection_title">Collegamento</string>
     <string name="start">Avvia</string>
     <string name="stop">Ferma</string>
