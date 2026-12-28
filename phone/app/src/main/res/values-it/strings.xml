@@ -47,6 +47,30 @@
     <string name="navigation_search">Cerca</string>
     <string name="navigation_failed">Il server non ha risposto. Riprova tra un po\'.</string>
     <string name="navigation_nothing">Nessun risultato.</string>
+    <string name="navigation_speak">Voce: il telefono legge le svolte, anche nelle cuffie</string>
+    <!-- What the phone says. The language is that of the voice. -->
+    <string name="voice_language">it</string>
+    <!-- in the order of Turn -->
+    <string-array name="voice_turns">
+        <item>prosegui dritto</item>
+        <item>mantieni la sinistra</item>
+        <item>svolta a sinistra</item>
+        <item>svolta tutto a sinistra</item>
+        <item>mantieni la destra</item>
+        <item>svolta a destra</item>
+        <item>svolta tutto a destra</item>
+        <item>torna indietro</item>
+        <item>entra nella rotatoria</item>
+        <item>arrivi a destinazione</item>
+    </string-array>
+    <string name="voice_exit">alla rotatoria prendi l\'uscita %1$d</string>
+    <string name="voice_onto">%1$s in %2$s</string>
+    <string name="voice_now">Ora %1$s</string>
+    <string name="voice_in_metres">Tra %1$s metri %2$s</string>
+    <string name="voice_in_kilometres">Tra %1$s chilometri %2$s</string>
+    <string name="voice_off_route">Sei fuori percorso. Cerco un\'altra strada.</string>
+    <string name="voice_no_route">Non trovo la strada. Riprovo tra poco.</string>
+    <string name="voice_arrived">Sei arrivato.</string>
     <string name="travel_foot">A piedi</string>
     <string name="travel_bike">Bici</string>
     <string name="travel_car">Auto</string>

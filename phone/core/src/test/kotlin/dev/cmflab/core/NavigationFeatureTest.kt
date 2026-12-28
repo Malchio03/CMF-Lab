@@ -18,7 +18,8 @@ class NavigationFeatureTest {
         }
     }
     private var changes = 0
-    private val navigation = NavigationFeature(source) { changes++ }
+    private val said = mutableListOf<Announcement>()
+    private val navigation = NavigationFeature(source, said::add) { changes++ }
     private val station = Destination("Station", at(200, 300))
 
     private fun shown() = checkNotNull(navigation.state(Message.Sync(Topic.MAP)))
@@ -43,6 +44,18 @@ class NavigationFeatureTest {
         walk(195, 300, 90_000)
         assertEquals(listOf(Message.Directions(Progress.ARRIVED, street = "Station")), shown())
         assertFalse(navigation.needsPositions)
+    }
+
+    @Test
+    fun `a whole walk is told`() {
+        navigation.go(station, Travel.FOOT)
+        walk(0, 0, 0)
+        routes.single()(corner())
+        for (north in 1..300) walk(0, north, north * 1000L)
+        for (east in 1..200) walk(east, 300, 300_000L + east * 1000)
+        fun turn(metres: Int?) = Announcement.Next(Turn.RIGHT, metres, "Second Street")
+        fun end(metres: Int) = Announcement.Next(Turn.ARRIVE, metres, "")
+        assertEquals(listOf(turn(300), turn(40), turn(null), end(200), end(40), Announcement.Arrived), said)
     }
 
     @Test

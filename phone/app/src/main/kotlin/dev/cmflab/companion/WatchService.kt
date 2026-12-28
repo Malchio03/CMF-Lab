@@ -61,6 +61,7 @@ class WatchService : Service(), Transport.Listener, NotificationAccess.Observer 
     private lateinit var conversations: Conversations
     private lateinit var navigation: NavigationFeature
     private lateinit var locations: Locations
+    private lateinit var voice: Voice
     private var access: NotificationAccess? = null
 
     /** Main thread: whether Android was told that this service uses the position. */
@@ -76,7 +77,8 @@ class WatchService : Service(), Transport.Listener, NotificationAccess.Observer 
         this.thread = thread
         handler = Handler(thread.looper)
         store = Store(this)
-        navigation = NavigationFeature(MapServers(store) { handler.post(it) }, ::navigated)
+        voice = Voice(this, store, handler)
+        navigation = NavigationFeature(MapServers(store) { handler.post(it) }, voice::say, ::navigated)
         locations = Locations(this, handler, ::moved)
         val generation = store.generation
         session = store.pairing?.let { WatchSession(it, features(), SystemClock::elapsedRealtime) { id -> store.remember(generation, id) } }
@@ -115,6 +117,7 @@ class WatchService : Service(), Transport.Listener, NotificationAccess.Observer 
                 if (access != null) media.stop()
                 conversations.stop()
                 locations.follow(false)
+                voice.stop()
                 transport.stop()
                 it.quitSafely()
             }
@@ -170,6 +173,7 @@ class WatchService : Service(), Transport.Listener, NotificationAccess.Observer 
         changed()
         val needed = navigation.needsPositions
         locations.follow(needed)
+        if (navigation.destination == null) voice.stop()
         val trip = navigation.destination?.let { TripStatus(it.name, navigation.progress) }
         mainExecutor.execute {
             if (thread == null) return@execute

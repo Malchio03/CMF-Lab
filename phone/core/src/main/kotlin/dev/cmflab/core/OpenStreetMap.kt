@@ -11,8 +11,11 @@ enum class Travel(val path: String, val scale: Double) { FOOT("foot", 2.0), BIKE
 /** [name] is short enough for the watch; [address] tells places with the same name apart. */
 data class Destination(val name: String, val place: Place, val address: String = name)
 
-/** Something to do on the way. It happens at the point number [at] of the route. */
-data class Step(val turn: Turn, val street: String, val at: Int)
+/** Something to do on the way. It happens at the point number [at] of the route. [exit] is the one of a roundabout, or 0. */
+data class Step(val turn: Turn, val street: String, val at: Int, val exit: Int = 0) {
+    /** For the watch: the exit and the street. */
+    val label get() = listOf(if (exit > 0) "($exit)" else "", street).filter(String::isNotEmpty).joinToString(" ")
+}
 
 /** At least two points, and a last step that arrives. */
 data class Route(val points: List<Place>, val steps: List<Step>, val seconds: Double)
@@ -71,7 +74,9 @@ object OpenStreetMap {
                 val step = list.getJSONObject(index)
                 val shape = polyline(step.getString("geometry"))
                 // each step begins where the one before ended, and the last one has the same point twice
-                steps += Step(turn(step.getJSONObject("maneuver")), street(step), if (points.lastOrNull() == shape.firstOrNull()) points.lastIndex else points.size)
+                val at = if (points.lastOrNull() == shape.firstOrNull()) points.lastIndex else points.size
+                val maneuver = step.getJSONObject("maneuver")
+                steps += Step(turn(maneuver), step.optString("name").ifEmpty { step.optString("ref") }, at, maneuver.optInt("exit"))
                 for (point in shape) if (point != points.lastOrNull()) points += point
             }
         }
@@ -133,12 +138,6 @@ object OpenStreetMap {
             "uturn" -> Turn.U_TURN
             else -> Turn.STRAIGHT
         }
-    }
-
-    private fun street(step: JSONObject): String {
-        val name = step.optString("name").ifEmpty { step.optString("ref") }
-        val exit = step.getJSONObject("maneuver").optInt("exit")
-        return listOf(if (exit > 0) "($exit)" else "", name).filter(String::isNotEmpty).joinToString(" ")
     }
 
     /** What helps to find the way; the area grows with the speed, and so would the answer. */

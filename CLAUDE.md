@@ -22,6 +22,7 @@ Read `README.md`, `docs/architecture.md` and `protocol/README.md` first. This fi
 | 4 | Music: MediaSession | Done, not tried with Spotify and MetroList |
 | 5 | WhatsApp: notifications and quick replies | Done, not tried with WhatsApp itself |
 | 6 | Navigation: OpenStreetMap, route, GPS, directions | Done, tried with an emulated GPS and the real servers |
+| | Emoji to send, spoken directions | Done, not tried on the phone |
 | | New look from the owner's drawings, a keypad for replies, volume, "end the trip" | Done |
 | 7 | End-to-end tests, GitHub Actions, documentation, license proposal | Done |
 
@@ -73,6 +74,9 @@ Read `README.md`, `docs/architecture.md` and `protocol/README.md` first. This fi
 - Debug builds also treat their own notifications as a messenger's, for `MessagesTest`.
 - The map redraws the whole screen once a second into the SDK's single buffer. Whether that flickers can only be seen on
   a watch; the SDK's "direct display" has a second buffer.
+- Directions are spoken by the phone (`VoiceGuide`, `Voice`), on by default. The owner asked for it on 2026-12-28, "as on
+  the Apple Watch". The watch's speaker was left out: no room for the code. In a car the last call comes 60 m before the turn,
+  which is short on a motorway.
 - `scripts/e2e-android` decrypts what the phone says and checks its order, because the watch gives nothing back for a
   map.
 - In tests use 127.0.0.1: Android's default loopback address is IPv6.

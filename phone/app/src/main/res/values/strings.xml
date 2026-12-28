@@ -49,6 +49,30 @@
     <string name="navigation_search">Search</string>
     <string name="navigation_failed">The server did not answer. Try again in a while.</string>
     <string name="navigation_nothing">Nothing found.</string>
+    <string name="navigation_speak">Voice: the phone tells the turns, also in headphones</string>
+    <!-- What the phone says. The language is that of the voice. -->
+    <string name="voice_language">en</string>
+    <!-- in the order of Turn -->
+    <string-array name="voice_turns">
+        <item>go straight on</item>
+        <item>keep left</item>
+        <item>turn left</item>
+        <item>turn sharp left</item>
+        <item>keep right</item>
+        <item>turn right</item>
+        <item>turn sharp right</item>
+        <item>turn around</item>
+        <item>enter the roundabout</item>
+        <item>you will arrive</item>
+    </string-array>
+    <string name="voice_exit">at the roundabout take exit %1$d</string>
+    <string name="voice_onto">%1$s onto %2$s</string>
+    <string name="voice_now">Now %1$s</string>
+    <string name="voice_in_metres">In %1$s metres %2$s</string>
+    <string name="voice_in_kilometres">In %1$s kilometres %2$s</string>
+    <string name="voice_off_route">You left the route. Looking for another way.</string>
+    <string name="voice_no_route">No way found. Trying again soon.</string>
+    <string name="voice_arrived">You have arrived.</string>
     <string name="travel_foot">On foot</string>
     <string name="travel_bike">Bike</string>
     <string name="travel_car">Car</string>

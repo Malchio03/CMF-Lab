@@ -6,8 +6,8 @@ interface MapSource {
     fun streets(area: Area, travel: Travel, done: (List<Street>?) -> Unit)
 }
 
-/** The map screen: takes the user to a destination. Times are milliseconds of any clock that does not jump. */
-class NavigationFeature(private val source: MapSource, private val onChange: () -> Unit) : Feature {
+/** The map screen: takes the user to a destination, and has what is to be said on the way. Times are milliseconds of any clock that does not jump. */
+class NavigationFeature(private val source: MapSource, private val say: (Announcement) -> Unit = {}, private val onChange: () -> Unit) : Feature {
     /** Everything about one destination. An answer that comes after it has changed belongs to an old trip. */
     private inner class Trip(val destination: Destination, val travel: Travel) {
         var follower: RouteFollower? = null
@@ -16,6 +16,7 @@ class NavigationFeature(private val source: MapSource, private val onChange: () 
         var failed = false
         var asking = false
         var askAgainAt = Long.MIN_VALUE
+        val voice = VoiceGuide(travel)
 
         fun moved(fix: Fix, now: Long) {
             // in a tunnel or a building the phone guesses; a guess must not lead to another route
@@ -32,12 +33,17 @@ class NavigationFeature(private val source: MapSource, private val onChange: () 
             surroundings(fix.place, now)
         }
 
+        fun speak() {
+            voice.next(progress, follower?.next)?.let(say)
+        }
+
         private fun answered(route: Route?) {
             if (trip != this) return
             asking = false
             failed = route == null
             if (route != null) follower = RouteFollower(route).also { new -> fix?.let(new::moved) }
             follower?.let { heading = it.heading }
+            speak()
             onChange()
         }
     }
@@ -58,7 +64,9 @@ class NavigationFeature(private val source: MapSource, private val onChange: () 
     }
 
     fun moved(fix: Fix, now: Long) {
-        trip?.moved(fix, now) ?: return
+        val trip = trip ?: return
+        trip.moved(fix, now)
+        trip.speak()
         onChange()
     }
 
@@ -108,7 +116,7 @@ class NavigationFeature(private val source: MapSource, private val onChange: () 
         val directions = Message.Directions(
             progress,
             step.turn, metres.toInt(), follower.remaining.toLong(), follower.minutes,
-            if (step.turn == Turn.ARRIVE) name else step.street,
+            if (step.turn == Turn.ARRIVE) name else step.label,
         )
         val scale = trip.travel.scale
         val ahead = follower.ahead(2 * MapSketch.reach(trip.travel))

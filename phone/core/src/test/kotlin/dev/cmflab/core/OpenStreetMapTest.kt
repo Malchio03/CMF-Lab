@@ -1,5 +1,6 @@
 package dev.cmflab.core
 
+import org.json.JSONObject
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -13,6 +14,20 @@ class OpenStreetMapTest {
         assertEquals(4, route.points.size)
         assertEquals(listOf(Step(Turn.RIGHT, "Second Street", 2), Step(Turn.ARRIVE, "", 3)), route.steps)
         assertEquals(300.0, distance(route.points[0], route.points[2]), 0.5)
+    }
+
+    @Test
+    fun `a roundabout has the number of its exit`() {
+        val steps = JSONObject(routeJson(
+            arrayOf("depart", "", "", listOf(start, at(0, 90))),
+            arrayOf("roundabout", "right", "Ring Road", listOf(at(0, 90), at(50, 90))),
+            arrayOf("arrive", "", "", listOf(at(50, 90), at(50, 90))),
+        ))
+        steps.getJSONArray("routes").getJSONObject(0).getJSONArray("legs").getJSONObject(0).getJSONArray("steps")
+            .getJSONObject(1).getJSONObject("maneuver").put("exit", 2)
+        val step = checkNotNull(OpenStreetMap.route(steps.toString())).steps.first()
+        assertEquals(Step(Turn.ROUNDABOUT, "Ring Road", 1, exit = 2), step)
+        assertEquals(listOf("(2) Ring Road", "(2)", "Ring Road"), listOf(step, step.copy(street = ""), step.copy(exit = 0)).map { it.label })
     }
 
     @Test

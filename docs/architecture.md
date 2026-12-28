@@ -134,6 +134,16 @@ tap sends; both use the same pictures. The phone adds U+FE0F to ❤, ✌ and ☀
 white. Sending pictures from the phone would show all of them, but each would take a message of
 its own, and four messages are all that the watch can queue.
 
+### The phone speaks, not the watch
+
+`VoiceGuide` in `core` decides when a turn is told: when it becomes the next one, some time before it, and when it is
+there. The distances depend on how the user travels. `Voice` in the app puts that into words and gives them to the phone's
+text-to-speech engine, which plays them on its speaker or the headphones and lowers the music meanwhile. During a call it
+is silent. The engine is an app of its own, chosen in Android's settings, and it gets the names of the streets.
+
+The watch has a speaker too, and the SDK can stream sound to it. That needs a steady stream over Bluetooth and code on the
+watch, which has a few hundred bytes left.
+
 ### The map is made of lines
 
 An image of the screen has 434 KB, about 3,500 messages, and would need a new one at every step. A map for the watch is

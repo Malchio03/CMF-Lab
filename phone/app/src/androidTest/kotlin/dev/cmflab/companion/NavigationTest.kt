@@ -63,7 +63,8 @@ class NavigationTest : WatchTest() {
         listOf(200, 240, 280, 300).forEach { step(0, it) }
         listOf(40, 80, 120, 160).forEach { step(it, 300) }
         waitUntil("the arrival") { step(200, 300) == Progress.ARRIVED }
-        Thread.sleep(1000)
+        // here everything follows so fast that an announcement can cut the one before it short, but not the last
+        waitUntil("the voice") { Voice.finished > 0 }
 
         assertEquals(1, requests.count { "/routed-foot/" in it })
         assertEquals("one area is enough", 1, requests.count { "/api/interpreter" in it })

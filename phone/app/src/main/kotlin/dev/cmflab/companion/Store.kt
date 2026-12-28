@@ -59,6 +59,11 @@ class Store(private val context: Context) {
     /** An empty [app] brings the usual one back. */
     fun setPlayer(id: PlayerId, app: String) = preferences.edit { putString("player_${id.name}", app.trim().ifEmpty { null }) }
 
+    /** Whether the directions are also spoken. */
+    var speak: Boolean
+        get() = preferences.getBoolean("speak", true)
+        set(value) = preferences.edit { putBoolean("speak", value) }
+
     var travel: Travel
         get() = Travel.entries.find { it.name == preferences.getString("travel", null) } ?: Travel.FOOT
         set(value) = preferences.edit { putString("travel", value.name) }
