@@ -43,6 +43,25 @@ script only talks to emulators (`adb -e`), also when a phone is connected.
 It pairs, plays music while a second GATT client is on the same link, answers messages, lets the second client leave, turns
 Bluetooth off and on, and restarts the watch without a goodbye.
 
+## Updating the firmware, and going back
+
+Tried on 2026-12-28 with the watch's own update code: it downloaded the images over virtual Bluetooth, checked them and restarted.
+The step that then writes the program is the emulator's model, not the watch's bootloader.
+
+| | Result |
+|---|---|
+| Stock 1.0.0.73 to the SDK's firmware | Accepted, about 75 s for 1.6 MB. `scripts/e2e-firmware` passes on it (`WP2_NOR=<nor.bin>`) |
+| The phone disappears at 75 % | The watch restarts by itself and runs the stock firmware as before |
+| It disappears at 50 %, then a second try | The watch asks only for the rest and accepts the image |
+| Back from the SDK's firmware to stock | Accepted, although its version is not newer. The program is the vendor's, byte for byte; it starts |
+
+In the full images only `TEMP.bin` (the program) differs from the vendor's file. The vendor's file, unpacked and packed again
+with the SDK's functions, is identical to the original.
+
+The emulator only takes images without the resources (`wp2apps ota-image --temp-only`), and the watch then asks for the 24 bytes
+of a GPS trailer: append 24 zeros, or the transfer hangs at the start. Not tried: the full images, going back with the loader and
+apps still stored, a power cut while the program is written.
+
 ## What it shows, and what not
 
 Checked on 2026-12-28: the package installs, the menu shows the icon, and pairing, music, a typed reply, the map, leaving the

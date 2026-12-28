@@ -39,7 +39,9 @@ Read `README.md`, `docs/architecture.md` and `protocol/README.md` first. This fi
 3. To install: the watch needs the patched firmware of the SDK (stock 1.0.0.73, `docs/ota.md` there), then the loader, then
    `watch/target/cmflab.wp2app` (`scripts/package`). The package passed `scripts/e2e-firmware` on the emulated firmware on
    2026-12-28 (`docs/firmware-emulator.md`, set up in `~/cmf-emulator`). `--android` does the same with the
-   companion's `BleTransport`, also passed. Not tried: the update of the firmware, and which way the real crown turns the volume.
+   companion's `BleTransport`, also passed. The update to the SDK's firmware, an
+   interrupted one and the way back to stock passed there too, but with the emulator's model of the bootloader. Not known: which
+   way the real crown turns the volume, and the model and version of the owner's watch (asked).
    No way back after a failed update of a real watch is proven; cmf-watch-utils has the stock images.
 4. Before anybody else gets the apps: the rules for the logos, and the notices of the libraries that are built in.
 
