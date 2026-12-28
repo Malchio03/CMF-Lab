@@ -103,9 +103,8 @@ impl Draft {
         self.text.as_str().trim()
     }
 
-    /// Everything but [`Key::Send`].
+    /// Everything but [`Key::Send`]. A letter can change until [`Draft::settle`] is called after its time.
     pub fn press(&mut self, key: Key, now: u32) {
-        self.settle(now);
         match key {
             Key::Character(key) => self.character(key, now),
             Key::Space => {
@@ -313,6 +312,7 @@ mod tests {
             draft.press(k(0), now);
         }
         assert_eq!(draft.text(), "A", "once round");
+        draft.settle(400 + AGAIN_MS);
         draft.press(k(0), 400 + AGAIN_MS);
         assert_eq!(draft.text(), "Aa");
         draft.press(k(3), 1400);

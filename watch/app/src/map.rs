@@ -4,10 +4,12 @@ use crate::app::Clock;
 use crate::glyphs::{DESTINATION, LARGE, POSITION, RIGHT, ROUNDABOUT, SHARP, SLIGHT, STRAIGHT, U_TURN, USER};
 use crate::link::{Link, Notice, Status};
 use crate::paint::Ink;
-use crate::ui::{ACCENT, Area, BACKGROUND, Look, MUTED, TEXT, WARNING, clear, header, line, number};
+use crate::ui::{ACCENT, Area, BACKGROUND, Label, Look, MUTED, TEXT, WARNING, clear, header, line, number};
 use crate::words;
 use cmf_wp2_ui::{C, Rgb, SIZE, Surface, draw as shape};
-use cmflab_protocol::{Directions, LINES_MAX, Lines, MAP_PARTS_MAX, Message, Navigation, STREET_MAX, Text, Turn};
+use cmflab_protocol::{
+    Action, Directions, LINES_MAX, Lines, MAP_PARTS_MAX, Message, Navigation, STREET_MAX, Text, Turn,
+};
 
 /// What the phone told about the trip.
 pub struct Map {
@@ -55,6 +57,11 @@ impl Map {
             coming: Sketch::EMPTY,
             next_part: 0,
         }
+    }
+
+    /// Whether the phone looks for the way to a new destination.
+    pub fn is_starting(&self) -> bool {
+        self.state == Some(Navigation::Searching)
     }
 
     /// Whether there is a trip that the user can end.
@@ -182,28 +189,33 @@ fn draw_next(s: &mut impl Surface, map: &Map) {
 
 /// When the user arrives, or what became of the wish to end the trip.
 fn draw_rest(s: &mut impl Surface, link: &Link, map: &Map, clock: Option<Clock>) {
-    let warning = match link.notice() {
+    let warning = match link.notice(|action| *action == Action::EndTrip) {
         Some(Notice::Busy) => words::BUSY,
-        Some(Notice::Unknown(_)) => words::NO_ANSWER,
+        Some(Notice::Unknown) => words::NO_ANSWER,
         Some(Notice::Refused(_)) => words::FAILED,
-        None | Some(Notice::Requested(_) | Notice::Done(_)) => {
-            let mut rest = Text::<24>::new();
-            if let Some(clock) = clock {
-                rest.push(words::ARRIVAL);
-                clock.after(map.minutes).write(&mut rest);
-                rest.push(" • ");
-            }
-            if map.minutes >= 60 {
-                number(&mut rest, (map.minutes / 60).into());
-                rest.push(" h ");
-            }
-            number(&mut rest, (map.minutes % 60).into());
-            rest.push(" min");
-            line(s, ARRIVAL_Y, rest.as_str(), 340, MUTED);
+        None | Some(Notice::Requested | Notice::Done) => {
+            line(s, ARRIVAL_Y, arrival(map.minutes, clock).as_str(), 340, MUTED);
             return;
         }
     };
     line(s, ARRIVAL_Y, warning, 340, WARNING);
+}
+
+/// As "Arrivo 18:42 • 8 min".
+fn arrival(minutes: u16, clock: Option<Clock>) -> Label {
+    let mut text = Label::new();
+    if let Some(clock) = clock {
+        text.push(words::ARRIVAL);
+        clock.after(minutes).write(&mut text);
+        text.push(" • ");
+    }
+    if minutes >= 60 {
+        number(&mut text, (minutes / 60).into());
+        text.push(" h ");
+    }
+    number(&mut text, (minutes % 60).into());
+    text.push(" min");
+    text
 }
 
 fn draw_lines(s: &mut impl Surface, lines: Lines) {
@@ -266,7 +278,7 @@ fn draw_turn(s: &mut impl Surface, x: i32, y: i32, turn: Turn) {
 }
 
 /// A distance as the user needs it: nobody walks 123 m to the metre.
-fn metres(value: u32) -> Text<24> {
+fn metres(value: u32) -> Label {
     let mut text = Text::new();
     match value {
         0..1000 => {
@@ -380,6 +392,14 @@ mod tests {
             assert_eq!(left, matches!(turn, SlightLeft | Left | SharpLeft));
             assert_on_the_panel(|s| draw_turn(s, C, C, turn));
         }
+    }
+
+    #[test]
+    fn the_arrival_is_told_to_its_end() {
+        assert_eq!(arrival(8, CLOCK).as_str(), "Arrivo 00:06 • 8 min");
+        assert_eq!(arrival(59 * 60 + 59, CLOCK).as_str(), "Arrivo 11:57 • 59 h 59 min");
+        assert_eq!(arrival(u16::MAX, CLOCK).as_str(), "Arrivo 12:13 • 1092 h 15 min");
+        assert_eq!(arrival(61, None).as_str(), "1 h 1 min");
     }
 
     #[test]

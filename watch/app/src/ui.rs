@@ -5,6 +5,7 @@ use crate::link::Status;
 use crate::paint::Ink;
 use crate::words;
 use cmf_wp2_ui::{C, ONE, Rgb, SIZE, Surface, color, draw as shape};
+use cmflab_protocol::Text;
 
 pub const BACKGROUND: Rgb = color::BLACK;
 pub const TEXT: Rgb = color::WHITE;
@@ -116,8 +117,11 @@ pub fn bar(s: &mut impl Surface, y: i32, part: i32, whole: i32) {
 
 pub const BAR_HALF: i32 = 166;
 
+/// Holds the longest text that a screen puts together: "Arrivo 22:03 • 18 h 12 min".
+pub type Label = Text<32>;
+
 /// Adds a number to a text.
-pub fn number(text: &mut cmflab_protocol::Text<24>, value: u32) {
+pub fn number(text: &mut Label, value: u32) {
     if value >= 10 {
         number(text, value / 10);
     }
@@ -125,7 +129,7 @@ pub fn number(text: &mut cmflab_protocol::Text<24>, value: u32) {
     text.push(core::str::from_utf8(&digit).unwrap_or_default());
 }
 
-pub fn two_digits(text: &mut cmflab_protocol::Text<24>, value: u32) {
+pub fn two_digits(text: &mut Label, value: u32) {
     if value < 10 {
         text.push("0");
     }

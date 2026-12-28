@@ -17,7 +17,7 @@ class SessionTest(unittest.TestCase):
         self.folder = folder.name
 
     def watch(self, script, fresh=False):
-        watch = Watch(self.folder, script, fresh)
+        watch = Watch(self.folder, script, fresh, self._testMethodName)
         self.addCleanup(watch.stop)
         return watch
 

@@ -80,19 +80,26 @@ fn draw_rows(
 const ELLIPSIS: char = '…';
 
 impl Font {
-    /// None for what takes no room, such as the joiners inside an emoji. Unknown characters become "?".
+    /// None for what takes no room, such as the joiners inside an emoji. Unknown characters become a box: a "?" would say something else.
     fn glyph(&self, character: char) -> Option<&'static Glyph> {
         let find = |c: char| {
             let code = u16::try_from(u32::from(c)).ok()?;
             self.glyphs.binary_search_by_key(&code, |glyph| glyph.code).ok()
         };
         match character {
-            '\u{200D}' | '\u{FE0E}' | '\u{FE0F}' | '\u{1F3FB}'..='\u{1F3FF}' => return None,
+            '\u{200B}'..='\u{200F}'
+            | '\u{202A}'..='\u{202E}'
+            | '\u{2060}'..='\u{2069}'
+            | '\u{20E3}'
+            | '\u{FE0E}'
+            | '\u{FE0F}'
+            | '\u{1F3FB}'..='\u{1F3FF}' => return None,
             '\u{A0}' | '\n' | '\t' | '\u{202F}' => find(' '),
             '‘' => find('’'),
+            '❤' | '🧡' | '💛' | '💚' | '💙' | '💜' | '🖤' | '🤍' | '🤎' => find('♥'),
             _ => find(character),
         }
-        .or_else(|| find('?'))
+        .or_else(|| find('□'))
         .map(|at| &self.glyphs[at])
     }
 
@@ -241,7 +248,18 @@ mod tests {
     }
 
     #[test]
-    fn an_emoji_is_one_character() {
-        assert_eq!(BODY.width("👍🏽"), BODY.width("?"));
+    fn an_emoji_is_one_character_and_never_a_question() {
+        assert_eq!(BODY.width("👍🏽"), BODY.width("□"));
+        assert_ne!(BODY.width("👍"), BODY.width("?"));
+        assert_eq!(BODY.width("5️⃣"), BODY.width("5"));
+        assert_eq!(BODY.width("❤️"), BODY.width("♥"));
+        assert_eq!(BODY.width("\u{2068}Ada\u{2069}"), BODY.width("Ada"), "marks of direction are not there to be seen");
+    }
+
+    #[test]
+    fn the_font_has_the_marks_of_the_phone() {
+        for mark in ['›', '…', '•', '’', '€'] {
+            assert_ne!(BODY.width(mark.encode_utf8(&mut [0; 4])), BODY.width("□"), "{mark}");
+        }
     }
 }

@@ -21,12 +21,22 @@ mod ui;
 mod words;
 
 use app::{App, Clock, Input};
+use core::cell::UnsafeCell;
+
 use cmf_wp2_app::{Api, BUTTON, CROWN, MSG_MAX, PAUSE, RESUME, TOUCH_DOWN, TOUCH_MOVE, TOUCH_UP};
 use cmf_wp2_ui::haptic::{self, Motor};
 use link::Sent;
 
 // Api::send, docs/abi-1.1.md in the SDK
 const OUTBOX_FULL: i32 = -11;
+
+/// The state takes about 5 KiB. The stack has 8 KiB and no guard, so it lives here, as the SDK's guide advises.
+struct State(UnsafeCell<App>);
+
+// SAFETY: a watch app has one thread, and `run` is the only function that uses it.
+unsafe impl Sync for State {}
+
+static STATE: State = State(UnsafeCell::new(App::new()));
 
 /// Runs until the user leaves the app. Returns its exit code.
 pub fn run(api: &'static Api) -> i32 {
@@ -36,7 +46,9 @@ pub fn run(api: &'static Api) -> i32 {
 
     let mut buf = [0; store::LEN];
     let stored = usize::try_from(api.load(&mut buf)).ok();
-    let mut app = App::new(stored.map(|len| &buf[..len]));
+    // SAFETY: the loader starts `run` once and loads the statics anew every time, so this is the only reference.
+    let app = unsafe { &mut *STATE.0.get() };
+    app.start(stored.map(|len| &buf[..len]));
     // The design has its own place for the time. An older loader, and the simulator, keep theirs above it.
     app.set_own_time(api.status_bar(false) == 0);
     let mut motor = Motor::new(api);

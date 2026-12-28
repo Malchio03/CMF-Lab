@@ -18,7 +18,7 @@ DESIGN = pathlib.Path(__file__).parent.parent / "watch/design/symbols.webp"
 TARGET = pathlib.Path(__file__).parent.parent / "watch/app/src/glyphs.rs"
 ASCII = [chr(c) for c in range(0x20, 0x7F)]
 LATIN = [chr(c) for c in range(0xC0, 0x100) if c not in (0xD7, 0xF7)]
-SIGNS = list("¡¿«»°·–—’“”•…€")
+SIGNS = list("¡¿«»‹›°·–—’“”•…€♥□")    # □ stands for all others
 EXTENDED = list("ĀāĂăĄąĆćČčĎďĐđĒēĘęĚěĞğĢģĪīĮįİıĶķĹĺĻļĽľŁłŃńŅņŇňŌōŐőŒœŔŕŘřŚśŞşŠšŢţŤťŪūŮůŰűŲųŸŹźŻżŽžȘșȚțẞ")
 ITALIAN = list("àèéìòùÀÈÉÌÒÙ")
 FONTS = [
@@ -157,10 +157,10 @@ def gear():
 
 
 SYMBOLS = {
-    "WHATSAPP": lambda: cut((59, 102, 144, 187), 72),
-    "SPOTIFY": lambda: cut((223, 114, 308, 175), 50),
-    "METROLIST": lambda: cut((388, 102, 472, 186), 68),
-    "MAPS": lambda: cut((565, 105, 624, 185), 68),
+    "WHATSAPP": lambda: cut((59, 102, 144, 187), 64),
+    "SPOTIFY": lambda: cut((223, 114, 308, 175), 48),
+    "METROLIST": lambda: cut((388, 102, 472, 186), 64),
+    "MAPS": lambda: cut((565, 105, 624, 185), 64),
     "BACK": lambda: cut((903, 111, 944, 182), 22),
     "BLUETOOTH": lambda: cut((239, 260, 287, 344), 26),
     "DELETE": lambda: cut((222, 430, 305, 489), 24),

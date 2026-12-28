@@ -4,7 +4,8 @@ use crate::glyphs::{BODY, LARGE, LOUDER, PAUSE, PLAY, PREVIOUS, QUIETER, SPEAKER
 use crate::link::{Link, Notice, Status};
 use crate::paint::Ink;
 use crate::ui::{
-    ACCENT, Area, BACKGROUND, BAR_HALF, BUTTON, MUTED, TEXT, WARNING, bar, clear, header, line, number, two_digits,
+    ACCENT, Area, BACKGROUND, BAR_HALF, BUTTON, Label, MUTED, TEXT, WARNING, bar, clear, header, line, number,
+    two_digits,
 };
 use crate::words;
 use cmf_wp2_ui::{C, ONE, Rgb, SIZE, Surface, draw as shape};
@@ -44,10 +45,16 @@ pub struct Player {
     duration: u16,
     /// When the phone gave the position.
     at: u32,
+    /// As the phone told it.
     volume: Option<u8>,
-    /// What the user chose, until the phone confirms it.
-    wanted: Option<u8>,
+    /// What the phone was asked for, until its answer is here.
+    asked: Option<u8>,
+    /// What the user turned since then, in percent. It counts from the volume that the phone has, not from an old one.
+    turned: i32,
+    /// When the crown has rested long enough.
     send_at: Option<u32>,
+    /// Whether the phone told all this since the watch last asked.
+    fresh: bool,
 }
 
 impl Player {
@@ -63,8 +70,10 @@ impl Player {
             duration: 0,
             at: 0,
             volume: None,
-            wanted: None,
+            asked: None,
+            turned: 0,
             send_at: None,
+            fresh: false,
         }
     }
 
@@ -77,19 +86,24 @@ impl Player {
         self.known && self.playback != Playback::None
     }
 
-    /// Whether the state is about this player.
-    pub fn set(&mut self, state: PlayerState, now: u32) -> bool {
+    /// The phone has to tell everything again. What the user turned before is no longer their wish.
+    pub fn outdate(&mut self) {
+        (self.asked, self.turned, self.send_at, self.fresh) = (None, 0, None, false);
+    }
+
+    /// Whether the state is about this player. `waiting`: a command is on its way, so this is not the answer to it yet.
+    pub fn set(&mut self, state: PlayerState, waiting: bool, now: u32) -> bool {
         if state.player != self.id {
             return false;
         }
-        self.known = true;
+        (self.known, self.fresh) = (true, true);
         self.playback = state.playback;
         self.title.set(state.title);
         self.artist.set(state.artist);
         (self.speed, self.position, self.duration, self.at) = (state.speed, state.position, state.duration, now);
         self.volume = state.volume;
-        if self.send_at.is_none() {
-            self.wanted = None;
+        if !waiting {
+            self.asked = None;
         }
         true
     }
@@ -114,7 +128,7 @@ impl Player {
 
     /// Milliseconds until the position is another one.
     pub fn next_in(&self, now: u32) -> u32 {
-        if self.speed == 0 || self.position(now) >= self.duration.into() {
+        if self.speed == 0 || (self.duration > 0 && self.position(now) >= self.duration.into()) {
             return u32::MAX;
         }
         (10_000 - self.played(now) % 10_000).div_ceil(self.speed.into())
@@ -127,29 +141,39 @@ impl Player {
     }
 
     pub fn level(&self) -> Option<u8> {
-        self.volume.map(|volume| self.wanted.unwrap_or(volume))
+        let level = i32::from(self.asked.or(self.volume)?) + self.turned;
+        Some(level.clamp(0, 100) as u8)
     }
 
     /// Whether the level is another one now.
     pub fn turn_volume(&mut self, steps: i32, now: u32) -> bool {
         let Some(level) = self.level() else { return false };
-        let new = (i32::from(level) + STEP * steps).clamp(0, 100) as u8;
-        if new == level {
+        let new = (i32::from(level) + STEP * steps).clamp(0, 100);
+        if new == level.into() {
             return false;
         }
-        self.wanted = Some(new);
+        self.turned += new - i32::from(level);
         self.send_at = Some(now.wrapping_add(REST_MS));
         true
     }
 
     /// The level to send, once the crown rests.
     pub fn volume_due(&mut self, now: u32) -> Option<Action> {
-        self.send_at.take_if(|at| at.wrapping_sub(now) as i32 <= 0)?;
-        self.wanted.map(|level| Action::Volume(self.id, level))
+        if self.volume_due_in(now) > 0 {
+            return None;
+        }
+        let level = self.level()?;
+        (self.asked, self.turned, self.send_at) = (Some(level), 0, None);
+        Some(Action::Volume(self.id, level))
+    }
+
+    /// The level never left the watch.
+    pub fn volume_not_sent(&mut self) {
+        self.asked = None;
     }
 
     pub fn volume_due_in(&self, now: u32) -> u32 {
-        self.send_at.map_or(u32::MAX, |at| (at.wrapping_sub(now) as i32).max(0) as u32)
+        self.send_at.filter(|_| self.fresh).map_or(u32::MAX, |at| (at.wrapping_sub(now) as i32).max(0) as u32)
     }
 }
 
@@ -190,8 +214,18 @@ fn hit<T: Copy>(spots: &[Spot<T>], x: i32, y: i32) -> Option<T> {
     spots.iter().find(|s| (x - s.x).pow(2) + (y - BUTTONS_Y).pow(2) <= (s.r + SLACK).pow(2)).map(|s| s.what)
 }
 
-pub fn button_at(x: i32, y: i32) -> Option<Button> {
-    hit(&SPOTS, x, y).or(VOLUME.contains(x, y).then_some(Button::Volume))
+pub fn button_at(link: &Link, player: &Player, x: i32, y: i32) -> Option<Button> {
+    let volume = VOLUME.contains(x, y) && offers_volume(link, player);
+    hit(&SPOTS, x, y).or(volume.then_some(Button::Volume))
+}
+
+/// Without a volume, or somebody to tell it to, there is no way to it. A notice only covers its button for a moment.
+fn offers_volume(link: &Link, player: &Player) -> bool {
+    link.status() == Status::Ready && player.volume.is_some()
+}
+
+fn is_control(action: &Action, player: &Player) -> bool {
+    matches!(action, Action::Music(id, _) if *id == player.id)
 }
 
 pub fn step_at(x: i32, y: i32) -> Option<Step> {
@@ -208,9 +242,9 @@ pub fn draw(s: &mut impl Surface, link: &Link, player: &Player, pressed: Option<
     for spot in &SPOTS {
         draw_button(s, spot, player.playback == Playback::Playing, ready, pressed == Some(spot.what));
     }
-    if let Some((notice, colour)) = notice(link) {
+    if let Some((notice, colour)) = notice(link, |action| is_control(action, player)) {
         line(s, VOLUME.y, notice, 300, colour);
-    } else if ready && player.volume.is_some() {
+    } else if offers_volume(link, player) {
         let ink = Ink(if pressed == Some(Button::Volume) { TEXT } else { MUTED }, BACKGROUND);
         SPEAKER.centred(s, C - 44, VOLUME.y, Ink(TEXT, BACKGROUND));
         BODY.draw(s, C - 20, VOLUME.y, words::VOLUME, ink);
@@ -252,7 +286,7 @@ pub fn draw_progress(s: &mut impl Surface, player: &Player, now: u32) {
 }
 
 /// As 3:05 or 1:02:03.
-fn time(seconds: u32) -> Text<24> {
+fn time(seconds: u32) -> Label {
     let mut text = Text::new();
     let (hours, minutes) = (seconds / 3600, seconds / 60 % 60);
     if hours > 0 {
@@ -267,12 +301,12 @@ fn time(seconds: u32) -> Text<24> {
     text
 }
 
-fn notice(link: &Link) -> Option<(&'static str, Rgb)> {
-    Some(match link.notice()? {
-        Notice::Done(_) | Notice::Requested(Action::Volume(..)) => return None,
-        Notice::Requested(_) => (words::REQUESTED, MUTED),
+fn notice(link: &Link, about: impl FnOnce(&Action) -> bool) -> Option<(&'static str, Rgb)> {
+    Some(match link.notice(about)? {
+        Notice::Done => return None,
+        Notice::Requested => (words::REQUESTED, MUTED),
         Notice::Busy => (words::BUSY, WARNING),
-        Notice::Unknown(_) => (words::NO_ANSWER, WARNING),
+        Notice::Unknown => (words::NO_ANSWER, WARNING),
         Notice::Refused(AckResult::NoTarget) => (words::NO_PLAYER, WARNING),
         Notice::Refused(AckResult::Unsupported) => (words::NOT_OFFERED, WARNING),
         Notice::Refused(_) => (words::FAILED, WARNING),
@@ -303,9 +337,11 @@ pub fn draw_volume(s: &mut impl Surface, link: &Link, player: &Player, pressed: 
         let symbol = if spot.what == Step::Less { &QUIETER } else { &LOUDER };
         symbol.centred(s, x, BUTTONS_Y, Ink(sign, fill));
     }
-    match notice(link) {
-        Some((text, colour)) => line(s, VOLUME.y, text, 300, colour),
-        None => line(s, VOLUME.y, name(player.id), 300, MUTED),
+    let about = |action: &Action| matches!(action, Action::Volume(id, _) if *id == player.id);
+    match notice(link, about) {
+        // the level shows that it was asked for
+        Some((text, colour)) if text != words::REQUESTED => line(s, VOLUME.y, text, 300, colour),
+        _ => line(s, VOLUME.y, name(player.id), 300, MUTED),
     }
 }
 
@@ -356,7 +392,7 @@ mod tests {
 
     fn player(state: PlayerState) -> Player {
         let mut player = Player::new(SPOTIFY);
-        assert!(player.set(state, 1000));
+        assert!(player.set(state, false, 1000));
         player
     }
 
@@ -381,7 +417,7 @@ mod tests {
     #[test]
     fn the_state_of_the_other_player_is_not_shown() {
         let mut player = Player::new(PlayerId::Metrolist);
-        assert!(!player.set(state(Playback::Playing), 0));
+        assert!(!player.set(state(Playback::Playing), false, 0));
         assert!(!player.known);
     }
 
@@ -397,7 +433,7 @@ mod tests {
         let paused = player(PlayerState { speed: 0, ..state(Playback::Paused) });
         assert_eq!((paused.position(60_000), paused.next_in(60_000)), (84, u32::MAX));
         let live = player(PlayerState { duration: 0, ..state(Playback::Playing) });
-        assert_eq!(live.next_in(1000), u32::MAX, "nothing moves without a bar");
+        assert_eq!((live.position(9000), live.next_in(9000)), (92, 1000), "a live stream has no end, but a time");
     }
 
     #[test]
@@ -409,12 +445,35 @@ mod tests {
             assert_eq!(player.volume_due(1000 + 50 * click), None);
         }
         assert_eq!((player.level(), player.volume_due_in(1200)), (Some(65), REST_MS));
-        player.set(state(Playback::Playing), 1300);
+        player.set(state(Playback::Playing), false, 1300);
         assert_eq!(player.level(), Some(65), "news about the track must not undo what the user turns");
         assert_eq!(player.volume_due(1200 + REST_MS), Some(Action::Volume(SPOTIFY, 65)));
         assert_eq!(player.volume_due(9999), None, "once");
-        player.set(PlayerState { volume: Some(67), ..state(Playback::Playing) }, 2000);
+        player.set(PlayerState { volume: Some(67), ..state(Playback::Playing) }, false, 2000);
         assert_eq!(player.level(), Some(67), "the phone has the last word");
+    }
+
+    #[test]
+    fn what_the_user_turned_meanwhile_counts_from_the_answer() {
+        let at = |volume| PlayerState { volume: Some(volume), ..state(Playback::Playing) };
+        let mut player = player(at(29));
+        player.turn_volume(1, 1000);
+        assert_eq!(player.volume_due(1250), Some(Action::Volume(SPOTIFY, 34)));
+        player.turn_volume(1, 1280);
+        player.set(at(29), true, 1300);
+        assert_eq!(player.level(), Some(39), "this was on its way before the command");
+        player.set(at(43), false, 1550); // a phone with 7 steps
+        assert_eq!((player.level(), player.volume_due(1550)), (Some(48), Some(Action::Volume(SPOTIFY, 48))));
+    }
+
+    #[test]
+    fn the_crown_counts_from_the_volume_of_the_phone_not_from_an_old_one() {
+        let mut player = player(PlayerState { volume: Some(80), ..state(Playback::Playing) });
+        player.outdate();
+        assert!(player.turn_volume(-1, 0));
+        assert_eq!((player.volume_due(500), player.volume_due_in(500)), (None, u32::MAX), "80 may be long ago");
+        player.set(PlayerState { volume: Some(20), ..state(Playback::Playing) }, false, 600);
+        assert_eq!(player.volume_due(600), Some(Action::Volume(SPOTIFY, 15)));
     }
 
     #[test]

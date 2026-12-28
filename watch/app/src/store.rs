@@ -13,12 +13,6 @@ pub struct Settings {
     pub stay_on: bool,
 }
 
-impl Default for Settings {
-    fn default() -> Self {
-        Settings { vibrate: true, stay_on: false }
-    }
-}
-
 /// The key, and how many times the app started with it: see `HelloId`.
 #[derive(Clone)]
 pub struct Pairing {
@@ -26,18 +20,23 @@ pub struct Pairing {
     pub epoch: u32,
 }
 
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct Store {
     pub pairing: Option<Pairing>,
     pub settings: Settings,
 }
 
 impl Store {
+    /// Of a watch on which the app never ran.
+    pub const fn new() -> Self {
+        Store { pairing: None, settings: Settings { vibrate: true, stay_on: false } }
+    }
+
     /// Anything that is not a whole, known blob counts as empty: the user pairs again.
     pub fn read(bytes: &[u8]) -> Self {
-        let Ok(bytes) = <&[u8; LEN]>::try_from(bytes) else { return Self::default() };
+        let Ok(bytes) = <&[u8; LEN]>::try_from(bytes) else { return Self::new() };
         if bytes[..4] != MAGIC || bytes[4] > 1 || bytes[5] > 1 {
-            return Self::default();
+            return Self::new();
         }
         let epoch = u32::from_le_bytes([bytes[6], bytes[7], bytes[8], bytes[9]]);
         let mut key = [0; 32];
@@ -82,7 +81,7 @@ mod tests {
         for bytes in [&[][..], &[0xFF; LEN], &[0; LEN - 1], b"CLS1"] {
             let store = Store::read(bytes);
             assert!(store.pairing.is_none());
-            assert_eq!(store.settings, Settings::default());
+            assert_eq!(store.settings, Store::new().settings);
         }
     }
 }

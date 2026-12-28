@@ -102,6 +102,19 @@ impl Chats {
         self.open.name.as_str()
     }
 
+    /// The newest messages that fit, as lines: the user opened the chat for the last one.
+    fn newest<'a>(&'a self, lines: &mut [&'a str; LINES + 1]) -> usize {
+        let mut text = self.open.text.as_str();
+        loop {
+            let count = BODY.wrap(text, TEXT_W, lines);
+            match text.split_once('\n') {
+                _ if count <= LINES => return count,
+                Some((_, newer)) => text = newer,
+                None => return BODY.wrap(text, TEXT_W, &mut lines[..LINES]),
+            }
+        }
+    }
+
     /// The last line of the open chat: what a reply answers.
     pub fn question(&self) -> &str {
         self.open.text.as_str().rsplit('\n').next().unwrap_or_default()
@@ -173,6 +186,7 @@ const LINE_H: i32 = 27;
 const TEXT_Y: i32 = 88;
 const TEXT_W: i32 = 330;
 const NOTICE_Y: i32 = 340;
+const LIST_NOTICE_Y: i32 = 406;
 
 pub fn draw_list(s: &mut impl Surface, link: &Link, chats: &Chats, pressed: Option<u16>) {
     clear(s);
@@ -187,17 +201,21 @@ pub fn draw_list(s: &mut impl Surface, link: &Link, chats: &Chats, pressed: Opti
         BODY.fitted(s, x, area.y - 14, chat.name.as_str(), w, Ink(text, fill));
         BODY.fitted(s, x, area.y + 15, chat.preview.as_str(), w, Ink(MUTED, fill));
     }
+    if let Some((notice, colour)) = failure(link) {
+        line(s, LIST_NOTICE_Y, notice, 280, colour);
+    }
 }
 
 pub fn draw_chat(s: &mut impl Surface, link: &Link, chats: &Chats, pressed: Option<Way>) {
     clear(s);
     header(s, link.status(), chats.name());
-    let mut lines = [""; LINES];
-    let count = BODY.wrap(chats.open.text.as_str(), TEXT_W, &mut lines);
+    let mut lines = [""; LINES + 1];
+    let count = chats.newest(&mut lines);
     for (row, text) in lines[..count].iter().enumerate() {
         BODY.fitted(s, C - TEXT_W / 2, TEXT_Y + LINE_H * row as i32, text, TEXT_W, Ink(TEXT, BACKGROUND));
     }
-    if let Some((notice, colour)) = notice(link) {
+    let about = |action: &Action| matches!(action, Action::Reply { chat, .. } if *chat == chats.current());
+    if let Some((notice, colour)) = link.notice(about).map(in_words).or_else(|| failure(link)) {
         line(s, NOTICE_Y, notice, 300, colour);
     }
     for &(way, area) in chats.ways() {
@@ -210,29 +228,35 @@ pub fn draw_chat(s: &mut impl Surface, link: &Link, chats: &Chats, pressed: Opti
     }
 }
 
-fn notice(link: &Link) -> Option<(&'static str, Rgb)> {
-    Some(match link.notice()? {
+/// Whatever the user looks at by then, they must hear that a reply did not arrive.
+fn failure(link: &Link) -> Option<(&'static str, Rgb)> {
+    link.notice(|action| matches!(action, Action::Reply { .. })).map(in_words).filter(|(_, colour)| *colour == WARNING)
+}
+
+fn in_words(notice: Notice) -> (&'static str, Rgb) {
+    match notice {
         Notice::Busy => (words::BUSY, WARNING),
-        Notice::Requested(_) => (words::SENDING, MUTED),
-        Notice::Done(_) => (words::SENT, ACCENT),
-        Notice::Unknown(_) => (words::MAYBE_SENT, WARNING),
+        Notice::Requested => (words::SENDING, MUTED),
+        Notice::Done => (words::SENT, ACCENT),
+        Notice::Unknown => (words::MAYBE_SENT, WARNING),
         Notice::Refused(AckResult::NoTarget) => (words::CHAT_GONE, WARNING),
         Notice::Refused(_) => (words::NOT_SENT, WARNING),
-    })
+    }
 }
 
 pub fn draw_replies(s: &mut impl Surface, link: &Link, chats: &Chats, pressed: Option<usize>) {
     clear(s);
     header(s, link.status(), chats.name());
     for (row, text) in chats.replies().iter().enumerate() {
-        row_area(row).pill(s, text.as_str(), Look::Plain, pressed == Some(row));
+        let look = if link.status() == Status::Ready { Look::Plain } else { Look::Off };
+        row_area(row).pill(s, text.as_str(), look, pressed == Some(row));
     }
 }
 
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use crate::link::tests::ready;
+    use crate::link::tests::{connected, ordered, ready};
     use crate::ui::tests::assert_on_the_panel;
     use cmflab_protocol::{ChatLine, Replies};
 
@@ -289,6 +313,19 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn of_many_messages_the_newest_are_shown() {
+        let mut chats = full();
+        let text = "Ciao\nCi sei?\nOh\nEhi\nAllora\nDai\nUffa\nBeh\nMah\nBoh\nOk\nVengo a prenderti alle otto?";
+        chats.take(&Message::ChatText { chat: 10, part: 0, parts: 1, text });
+        let mut lines = [""; LINES + 1];
+        let count = chats.newest(&mut lines);
+        assert_eq!((count, lines[0], lines[LINES - 1]), (LINES, "Ehi", "Vengo a prenderti alle otto?"));
+        let mut lines = [""; LINES + 1];
+        chats.take(&Message::ChatText { chat: 10, part: 0, parts: 1, text: "Ciao" });
+        assert_eq!(chats.newest(&mut lines), 1);
+    }
+
+    #[test]
     fn a_shorter_list_replaces_a_longer_one() {
         let mut chats = full();
         let line = ChatLine { index: 0, count: 1, chat: 99, name: "Zoë", preview: "Sì" };
@@ -298,6 +335,18 @@ pub(crate) mod tests {
         assert_eq!(chats.chat_at(C, row_area(1).y), None);
         chats.take(&Message::NoChats);
         assert_eq!(chats.chat_at(C, row_area(0).y), None);
+    }
+
+    #[test]
+    fn a_failure_is_told_everywhere_and_a_success_only_in_its_chat() {
+        let reply = Action::Reply { chat: 11, text: Text::of("Ok") };
+        for (result, elsewhere) in [(AckResult::Failed, true), (AckResult::Done, false)] {
+            let (mut link, mut phone) = connected();
+            let id = ordered(&mut link, &mut phone, reply, 0);
+            link.receive(phone.say(Message::Ack { id, result }).as_bytes(), 0);
+            assert!(link.notice(|action| *action == reply).is_some());
+            assert_eq!(failure(&link).is_some(), elsewhere);
+        }
     }
 
     #[test]

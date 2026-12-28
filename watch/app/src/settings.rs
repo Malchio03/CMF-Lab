@@ -43,7 +43,7 @@ pub fn draw(s: &mut impl Surface, settings: Settings, phone: Phone, storage_fail
             (Item::StayOn, _) => (words::STAY_ON, Some(settings.stay_on)),
             (Item::Phone, Phone::Unpaired) => (words::PAIR_PHONE, None),
             (Item::Phone, Phone::Paired) => (words::FORGET_PHONE, None),
-            (Item::Phone, Phone::Confirm) => (words::FORGET_AGAIN, None),
+            (Item::Phone, Phone::Confirm) => (words::FORGET_SURE, None),
         };
         let (area, is_pressed) = (area(row), pressed == Some(item));
         let Some(on) = on else {
@@ -68,6 +68,7 @@ pub(crate) fn centre_of(item: Item) -> (i32, i32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::store::Store;
     use crate::ui::tests::assert_on_the_panel;
 
     #[test]
@@ -81,7 +82,7 @@ mod tests {
     #[test]
     fn everything_stays_on_the_round_panel() {
         for phone in [Phone::Unpaired, Phone::Paired, Phone::Confirm] {
-            assert_on_the_panel(|s| draw(s, Settings::default(), phone, true, None));
+            assert_on_the_panel(|s| draw(s, Store::new().settings, phone, true, None));
         }
     }
 }

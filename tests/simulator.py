@@ -75,8 +75,8 @@ def connect(port):
 class Watch:
     """One run of the simulated watch. `script` uses the simulator's commands (scripts/sim cmflab --help)."""
 
-    def __init__(self, folder, script, fresh=False):
-        self.folder, self.port = pathlib.Path(folder), free_port()
+    def __init__(self, folder, script, fresh=False, name="watch"):
+        self.folder, self.port, self.name = pathlib.Path(folder), free_port(), name
         # scripts/e2e has just built it; running it directly spares four simultaneous Cargo start-ups
         program, = ROOT.glob("watch/target/simulated/*/debug/cmflab")
         command = [program, "--headless", "--realtime", "--tcp", str(self.port),
@@ -92,8 +92,7 @@ class Watch:
         output, _ = self.process.communicate(timeout=60)
         assert self.process.returncode == 0, output.decode()
         if target := os.environ.get("SHOTS"):    # a folder, for those who want to look at them
-            for shot in self.folder.glob("frames/*.png"):
-                shutil.copy(shot, target)
+            shutil.copytree(self.folder / "frames", pathlib.Path(target) / self.name, dirs_exist_ok=True)
         return [json.loads(line) for line in (self.folder / "frames/log.jsonl").read_text().splitlines()]
 
 

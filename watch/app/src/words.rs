@@ -67,7 +67,7 @@ pub const ON: &str = "Sì";
 pub const OFF: &str = "No";
 pub const PAIR_PHONE: &str = "Collega un telefono";
 pub const FORGET_PHONE: &str = "Dimentica il telefono";
-pub const FORGET_AGAIN: &str = "Tocca di nuovo";
+pub const FORGET_SURE: &str = "Sì, dimentica";
 pub const NO_STORAGE: &str = "Memoria non disponibile";
 pub const VERSION: &str = concat!("Versione ", env!("CARGO_PKG_VERSION"));
 

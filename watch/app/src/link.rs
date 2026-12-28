@@ -41,13 +41,13 @@ pub enum Status {
 /// What to tell the user about their last command.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Notice {
-    Requested(Action),
+    Requested,
     /// Never left the watch.
     Busy,
-    Unknown(Action),
+    Unknown,
     Refused(AckResult),
     /// The phone did it. Only told for replies: music shows the result by itself.
-    Done(Action),
+    Done,
 }
 
 enum State {
@@ -76,7 +76,8 @@ pub struct Link {
     retry_at: Option<u32>,
     tracker: CommandTracker,
     next_id: u16,
-    notice: Option<(Notice, u32)>,
+    /// About which command, and since when.
+    notice: Option<(Notice, Action, u32)>,
     changed: bool,
 }
 
@@ -127,8 +128,14 @@ impl Link {
         }
     }
 
-    pub fn notice(&self) -> Option<Notice> {
-        self.notice.map(|(notice, _)| notice)
+    /// The news about the last command, if it is one that the screen is about: the answer can come after the user went on.
+    pub fn notice(&self, about: impl FnOnce(&Action) -> bool) -> Option<Notice> {
+        self.notice.filter(|(_, action, _)| about(action)).map(|(notice, ..)| notice)
+    }
+
+    /// Whether a command is on its way to the phone, or its answer on the way back.
+    pub fn is_waiting(&self) -> bool {
+        self.command_due.is_some() || self.tracker.latest().is_some_and(|c| c.outcome == Outcome::Pending)
     }
 
     /// Whether something on the screen may be out of date; asking clears the flag.
@@ -138,10 +145,7 @@ impl Link {
 
     /// The screen now shows this.
     pub fn show(&mut self, topic: Topic) {
-        if self.topic != topic {
-            self.sync_due = true;
-            self.notice = None; // it was about the other screen
-        }
+        self.sync_due |= self.topic != topic;
         self.topic = topic;
     }
 
@@ -217,12 +221,12 @@ impl Link {
                 }
                 if let InHand::Command(id, action) = in_hand {
                     self.tracker.sent(id, action);
-                    self.tell(Notice::Requested(action), now);
+                    self.tell(Notice::Requested, action, now);
                 }
             }
             Sent::QueueFull => match in_hand {
                 // not sent again: by the time there is room, the user may want something else
-                InHand::Command(..) => self.tell(Notice::Busy, now),
+                InHand::Command(_, action) => self.tell(Notice::Busy, action, now),
                 InHand::Sync => {
                     self.sync_due = true;
                     self.retry_at = Some(now.wrapping_add(RETRY_MS));
@@ -278,8 +282,8 @@ impl Link {
             }
         };
         let notice = match self.notice {
-            None | Some((Notice::Requested(_), _)) => u32::MAX,
-            Some((_, at)) => left(at, NOTICE_MS),
+            None | Some((Notice::Requested, ..)) => u32::MAX,
+            Some((_, _, at)) => left(at, NOTICE_MS),
         };
         state.min(notice)
     }
@@ -292,13 +296,13 @@ impl Link {
         let Some(latest) = latest else { return };
         match result {
             AckResult::Done if matches!(latest.action, Action::Reply { .. }) => {
-                self.tell(Notice::Done(latest.action), now);
+                self.tell(Notice::Done, latest.action, now);
             }
             AckResult::Done => {
                 self.notice = None;
                 self.changed = true;
             }
-            _ => self.tell(Notice::Refused(result), now),
+            _ => self.tell(Notice::Refused(result), latest.action, now),
         }
     }
 
@@ -308,8 +312,8 @@ impl Link {
         {
             self.end_session(now);
         }
-        if let Some((notice, at)) = self.notice
-            && !matches!(notice, Notice::Requested(_))
+        if let Some((notice, _, at)) = self.notice
+            && notice != Notice::Requested
             && now.wrapping_sub(at) >= NOTICE_MS
         {
             self.notice = None;
@@ -324,15 +328,15 @@ impl Link {
         self.retry_at = None;
         self.changed = true;
         self.tracker.session_ended();
-        if let Some((Notice::Requested(action), _)) = self.notice
+        if let Some((Notice::Requested, action, _)) = self.notice
             && self.tracker.latest().is_some_and(|c| c.outcome == Outcome::Unknown)
         {
-            self.tell(Notice::Unknown(action), now);
+            self.tell(Notice::Unknown, action, now);
         }
     }
 
-    fn tell(&mut self, notice: Notice, now: u32) {
-        self.notice = Some((notice, now));
+    fn tell(&mut self, notice: Notice, about: Action, now: u32) {
+        self.notice = Some((notice, about, now));
         self.changed = true;
     }
 }
@@ -381,7 +385,7 @@ pub(crate) mod tests {
     }
 
     /// A session at time 0 whose first SYNC was answered.
-    fn connected() -> (Link, Phone) {
+    pub(crate) fn connected() -> (Link, Phone) {
         let mut link = started();
         let (welcome, mut phone) = Phone::welcome(&pairing().key, &send(&mut link, 0).unwrap());
         link.receive(welcome.as_bytes(), 0);
@@ -397,7 +401,7 @@ pub(crate) mod tests {
         connected().0
     }
 
-    fn ordered(link: &mut Link, phone: &mut Phone, action: Action, now: u32) -> u16 {
+    pub(crate) fn ordered(link: &mut Link, phone: &mut Phone, action: Action, now: u32) -> u16 {
         link.command(action);
         match Message::decode(phone.hear(send(link, now)).as_bytes()) {
             Ok(Message::Command { id, action: sent }) if sent == action => id,
@@ -454,9 +458,9 @@ pub(crate) mod tests {
     fn an_acknowledged_command_leaves_no_notice() {
         let (mut link, mut phone) = connected();
         let id = ordered(&mut link, &mut phone, NEXT, 0);
-        assert_eq!(link.notice(), Some(Notice::Requested(NEXT)));
+        assert_eq!(link.notice(|_| true), Some(Notice::Requested));
         link.receive(phone.say(Message::Ack { id, result: AckResult::Done }).as_bytes(), 100);
-        assert_eq!(link.notice(), None);
+        assert_eq!(link.notice(|_| true), None);
     }
 
     #[test]
@@ -464,10 +468,10 @@ pub(crate) mod tests {
         let (mut link, mut phone) = connected();
         let id = ordered(&mut link, &mut phone, NEXT, 0);
         link.receive(phone.say(Message::Ack { id, result: AckResult::NoTarget }).as_bytes(), 100);
-        assert_eq!(link.notice(), Some(Notice::Refused(AckResult::NoTarget)));
+        assert_eq!(link.notice(|_| true), Some(Notice::Refused(AckResult::NoTarget)));
         assert_eq!(link.next_in(100), NOTICE_MS);
         link.next_frame(100 + NOTICE_MS);
-        assert_eq!(link.notice(), None);
+        assert_eq!(link.notice(|_| true), None);
     }
 
     #[test]
@@ -486,7 +490,7 @@ pub(crate) mod tests {
         ordered(&mut link, &mut phone, NEXT, 0);
         assert!(link.next_frame(ANSWER_WITHIN_MS - 1).is_none());
         let hello = send(&mut link, ANSWER_WITHIN_MS).expect("a new HELLO");
-        assert_eq!(link.notice(), Some(Notice::Unknown(NEXT)));
+        assert_eq!(link.notice(|_| true), Some(Notice::Unknown));
 
         let (welcome, mut phone) = Phone::welcome(&pairing().key, &hello);
         link.receive(welcome.as_bytes(), 5000);
@@ -542,7 +546,7 @@ pub(crate) mod tests {
         link.command(NEXT);
         link.next_frame(0).unwrap();
         link.sent(Sent::QueueFull, 0);
-        assert_eq!((link.status(), link.notice()), (Status::Ready, Some(Notice::Busy)));
+        assert_eq!((link.status(), link.notice(|_| true)), (Status::Ready, Some(Notice::Busy)));
         assert!(link.next_frame(1).is_none());
 
         link.show(MUSIC);

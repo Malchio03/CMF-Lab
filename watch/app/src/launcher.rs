@@ -36,7 +36,7 @@ const fn place(index: usize) -> (i32, i32) {
     (C + if index.is_multiple_of(2) { -84 } else { 84 }, if index < 2 { 134 } else { 270 })
 }
 const LABEL: i32 = 62;
-const RING: i32 = 47;
+const RING: i32 = 50;
 
 const OPEN: Area = Area { x: C, y: 392, w: 146, h: 46 };
 const GEAR_Y: i32 = 440;
