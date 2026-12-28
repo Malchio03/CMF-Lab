@@ -81,9 +81,10 @@ class WatchService : Service(), Transport.Listener, NotificationAccess.Observer 
         val generation = store.generation
         session = store.pairing?.let { WatchSession(it, features(), SystemClock::elapsedRealtime) { id -> store.remember(generation, id) } }
         media = MediaSessions(this, store, handler, ::changed)
-        conversations = Conversations(this, store::showMessages, { access?.conversationName(it) }, ::changed)
+        conversations = Conversations(this, store, handler, { access?.conversationName(it) }, ::changed)
         transport = createTransport(this, handler, store, this)
         showInForeground(ConnectionStatus.CONNECTING)
+        handler.post(conversations::start)
         handler.post(transport::start)
         NotificationAccess.observe(this)
     }
@@ -96,7 +97,9 @@ class WatchService : Service(), Transport.Listener, NotificationAccess.Observer 
             showInForeground(status.value)
             handler.post { navigation.go(destination, travel) }
         }
-        if (thread != null && intent?.action == MESSAGES) handler.post { conversations.reset(access?.present().orEmpty()) }
+        if (thread != null && intent?.action == MESSAGES) handler.post {
+            if (store.showMessages) conversations.present(access?.present().orEmpty()) else conversations.forget()
+        }
         return START_STICKY // without the trip, which is not stored anywhere
     }
 
@@ -110,6 +113,7 @@ class WatchService : Service(), Transport.Listener, NotificationAccess.Observer 
         thread?.let {
             handler.post {
                 if (access != null) media.stop()
+                conversations.stop()
                 locations.follow(false)
                 transport.stop()
                 it.quitSafely()
@@ -140,7 +144,11 @@ class WatchService : Service(), Transport.Listener, NotificationAccess.Observer 
             if (this.access != null) media.stop()
             this.access = access
             if (access != null) media.start()
-            conversations.reset(access?.present().orEmpty())
+            when {
+                access != null -> conversations.present(access.present())
+                // Android also ends the access for a while by itself; only the user takes it back
+                !NotificationAccess.isGranted(this) -> conversations.forget()
+            }
         }
     }
 
@@ -235,7 +243,11 @@ class WatchService : Service(), Transport.Listener, NotificationAccess.Observer 
 
         /** After the user turned the messages on or off: off also forgets them. To be called while the companion is on the screen. */
         fun messagesChanged(context: Context) {
-            if (status.value == ConnectionStatus.OFF) return // nothing is remembered without the service
+            if (status.value == ConnectionStatus.OFF) {
+                val store = Store(context)
+                if (!store.showMessages) ChatFile(context, store).delete()
+                return
+            }
             context.startService(Intent(context, WatchService::class.java).setAction(MESSAGES))
         }
 

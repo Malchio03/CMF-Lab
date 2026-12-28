@@ -4,6 +4,8 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
+import java.io.IOException
 
 class RecentChatsTest {
     private var now = 1_000_000_000L
@@ -92,7 +94,7 @@ class RecentChatsTest {
     }
 
     @Test
-    fun `a read chat is forgotten after a day, an unread one is not`() {
+    fun `a read chat is forgotten after 30 days, an unread one is not`() {
         post("Ada", said("one"))
         post("Ugo", said("two"))
         recent.removed("Ada")
@@ -104,6 +106,45 @@ class RecentChatsTest {
         assertEquals(listOf("three"), chat("Ugo").messages, "old messages go too")
         recent.forget()
         assertTrue(recent.all.isEmpty())
+    }
+
+    @Test
+    fun `an own reply stays although the notification does not have it`() {
+        val one = said("one", 20_000)
+        post("Ada", one)
+        chat("Ada").reply("Ok")
+        now += 60_000
+        post("Ada", one, said("two"))
+        assertEquals(listOf("one", "› Ok", "two"), chat("Ada").messages)
+        post("Ada", one, ChatMessage(now - 60_400, "› Ok"), said("two"))
+        assertEquals(listOf("one", "› Ok", "two"), chat("Ada").messages, "the messenger's record of it, in whole seconds")
+    }
+
+    @Test
+    fun `chats survive a restart without their buttons`() {
+        post("Ada", said("one", 10), said("due 👍\nrighe", 5))
+        now++
+        post("Ugo", said("two"))
+        val restarted = RecentChats { now }
+        restarted.restore(ChatArchive.decode(ChatArchive.encode(recent.saved())))
+        assertEquals(recent.saved(), restarted.saved())
+        assertEquals(listOf("Ugo", "Ada"), restarted.all.map(Chat::name))
+        assertTrue(restarted.all.none(Chat::canReply))
+        // Android shows the one that was not read again
+        restarted.posted("Ada", "Ada", "Ada", now - 1, listOf(said("due 👍\nrighe", 6)), button("Ada"))
+        assertTrue(restarted.all.first { it.name == "Ada" }.canReply)
+        now += RecentChats.KEPT_MS + 1
+        assertEquals(listOf("Ada"), restarted.saved().map(SavedChat::name))
+    }
+
+    @Test
+    fun `a damaged archive is refused`() {
+        post("Ada", said("one"))
+        val bytes = ChatArchive.encode(recent.saved())
+        for (size in bytes.indices) assertThrows<IOException> { ChatArchive.decode(bytes.copyOf(size)) }
+        assertThrows<IOException> { ChatArchive.decode(bytes + 0) }
+        assertThrows<IOException> { ChatArchive.decode(bytes.copyOf().also { it[0] = 9 }) }
+        assertThrows<IOException> { ChatArchive.decode(bytes.copyOf().also { it[1] = 0x7F }) }
     }
 
     @Test

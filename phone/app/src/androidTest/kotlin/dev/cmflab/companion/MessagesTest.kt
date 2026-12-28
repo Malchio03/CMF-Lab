@@ -15,6 +15,8 @@ import android.content.pm.ShortcutInfo
 import android.content.pm.ShortcutManager
 import android.graphics.drawable.Icon
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import dev.cmflab.core.ChatMessage
+import dev.cmflab.core.SavedChat
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -36,6 +38,7 @@ class MessagesTest : WatchTest() {
         notifications.cancelAll()
         context.getSystemService(ShortcutManager::class.java).removeAllDynamicShortcuts()
         context.unregisterReceiver(messenger)
+        ChatFile(context, store).delete()
     }
 
     @Test
@@ -47,6 +50,9 @@ class MessagesTest : WatchTest() {
             showMessages = true
             quickReplies = listOf("Yes", "No", "Più tardi", "Bye")
         }
+        // from before the companion was started
+        val yesterday = System.currentTimeMillis() - 86_400_000
+        ChatFile(context, store).write(listOf(SavedChat("old", "Bruno", yesterday, listOf(ChatMessage(yesterday, "A domani")))))
         // scripts/e2e-android checks the names that the watch gets: this one is only in the shortcut
         val shortcut = ShortcutInfo.Builder(context, "chat-1").setShortLabel("Zoë B.").setLongLived(true)
             .setIntent(Intent(Intent.ACTION_VIEW).setPackage(context.packageName)).build()
@@ -59,6 +65,9 @@ class MessagesTest : WatchTest() {
         waitUntil("two replies") { replies.size >= 2 }
         Thread.sleep(500) // a doubled reply would arrive now
         assertEquals(listOf("Zoë: Più tardi", "Zoë: Ok"), replies.toList())
+        waitUntil("the saved chats") {
+            ChatFile(context, store).read().any { it.name == "Zoë B." && it.messages.map(ChatMessage::text).takeLast(2) == listOf("› Più tardi", "› Ok") }
+        }
     }
 
     /** The way messengers do it: MessagingStyle and a button with a text field. */

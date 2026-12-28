@@ -38,7 +38,7 @@ SCENARIOS = {
         ["directions underway", "map", "directions off_route", "directions arrived", "directions idle"],
     ),
 }
-CHATS = {"Zoë B.", "Ada"}    # in MessagesTest
+CHATS = {"Zoë B.", "Ada", "Bruno"}    # in MessagesTest
 KINDS = {
     cmflab.ACK: "ack", cmflab.PONG: "pong", cmflab.PLAYER: "player", cmflab.CHAT: "chat", cmflab.CHAT_TEXT: "chat text",
     cmflab.REPLIES: "replies", cmflab.DIRECTIONS: "directions", cmflab.MAP: "map",

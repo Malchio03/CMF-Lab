@@ -116,7 +116,7 @@ sealed interface Message {
     companion object {
         const val TITLE_MAX = 56
         const val ARTIST_MAX = 37
-        const val CHATS_MAX = 16
+        const val CHATS_MAX = 40
         const val CHATS_ON_PAGE = 4
         const val NAME_MAX = 32
         const val PREVIEW_MAX = 64

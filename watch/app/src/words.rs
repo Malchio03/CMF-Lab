@@ -29,6 +29,8 @@ pub const CHAT_GONE: &str = "Chat chiusa sul telefono";
 pub const QUICK: &str = "Rapide";
 pub const WRITE: &str = "Scrivi";
 pub const SEND: &str = "Invia";
+/// The messenger takes no answer from here: a chat from before a restart, or one that nobody can answer.
+pub const READ_ONLY: &str = "Rispondi dal telefono";
 pub const SENDING: &str = "Invio in corso";
 /// The messenger has it. Whether it reached the other person, only the messenger knows.
 pub const SENT: &str = "Consegnato a WhatsApp";

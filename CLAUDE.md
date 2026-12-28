@@ -59,8 +59,9 @@ Read `README.md`, `docs/architecture.md` and `protocol/README.md` first. This fi
 - Compose BOM 2026.09.00 is the newest that compiles with platform 37.0; later ones want 37.1.
 - The newest HELLO is stored per pairing `generation`, so a service that is stopping cannot spoil a new pairing.
 - The state of a screen never takes more than 4 messages: the SDK's incoming queue holds 4.
-- Chats stay after they were read (`RecentChats`, asked for by the owner on 2026-12-28): in memory only, for a day. The
-  whole WhatsApp history is out of reach with supported interfaces. Whether WhatsApp accepts a reply to a read chat has
+- Chats stay after they were read (`RecentChats`), for 30 days and encrypted on disk (`ChatFile`): the owner chose that on
+  2026-12-28, after "only in memory" at first. What is too old leaves the file when the service writes it, not by a
+  timer. The whole WhatsApp history is out of reach with supported interfaces. Whether WhatsApp accepts a reply to a read chat has
   to be tried on the phone; it could also swallow one without an error, and the watch would say "handed over".
 - The title of a WhatsApp notification names who wrote last, also "You": never use it as the name of a chat. The name
   comes from the conversation's shortcut, then from the other person (seen on the owner's phone on 2026-12-28).

@@ -166,10 +166,10 @@
    },
    {
     "name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
-    "hex": "840f100100206e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e4070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070",
+    "hex": "8427280100206e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e4070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070",
     "kind": "chat",
-    "index": 15,
-    "count": 16,
+    "index": 39,
+    "count": 40,
     "chat": 1,
     "preview": "pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp"
    },
@@ -694,7 +694,7 @@
    },
    {
     "name": "more chats than allowed",
-    "hex": "84001101000000",
+    "hex": "84002901000000",
     "error": "bad_value"
    },
    {

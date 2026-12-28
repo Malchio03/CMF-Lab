@@ -99,13 +99,18 @@ class Store(private val context: Context) {
         }
     }
 
-    private fun seal(plain: ByteArray): String {
+    private fun seal(plain: ByteArray): String = Base64.encodeToString(encrypt(plain), Base64.NO_WRAP)
+
+    private fun open(sealed: String): ByteArray = decrypt(Base64.decode(sealed, Base64.NO_WRAP))
+
+    fun encrypt(plain: ByteArray): ByteArray {
         val cipher = Cipher.getInstance(AES_GCM).apply { init(Cipher.ENCRYPT_MODE, keystoreKey()) }
-        return Base64.encodeToString(cipher.iv + cipher.doFinal(plain), Base64.NO_WRAP)
+        return cipher.iv + cipher.doFinal(plain)
     }
 
-    private fun open(sealed: String): ByteArray {
-        val bytes = Base64.decode(sealed, Base64.NO_WRAP)
+    /** Throws [GeneralSecurityException] if this phone did not encrypt [bytes] or they were changed. */
+    fun decrypt(bytes: ByteArray): ByteArray {
+        if (bytes.size < IV_SIZE) throw GeneralSecurityException("too short")
         val cipher = Cipher.getInstance(AES_GCM)
         cipher.init(Cipher.DECRYPT_MODE, keystoreKey(), GCMParameterSpec(128, bytes, 0, IV_SIZE))
         return cipher.doFinal(bytes, IV_SIZE, bytes.size - IV_SIZE)

@@ -120,7 +120,7 @@ ChaCha20-Poly1305 (RFC 8439) with the key of the direction. Nonce: 4 zero bytes,
 | `turn` | 0 straight on, 1 slightly left, 2 left, 3 sharp left, 4 slightly right, 5 right, 6 sharp right, 7 turn round, 8 roundabout, 9 arrive |
 | `distance`, `remaining` | metres to the next turn and to the destination; a `distance` of 65535 also means more |
 | `index`, `page`, `part` | from 0, always less than `count`, `pages` or `parts`; 0 if that is 0. The `page` of a SYNC can be any |
-| `count` | of all chats, at most 16; for REPLIES at most 4 |
+| `count` | of all chats, at most 40; for REPLIES at most 4 |
 | `pages` | of the text of a chat, at most 16, where 0 means that the chat is gone |
 | `open` | 1 if the chat takes a reply; 0 if it does not, and then `count` is 0 |
 | `parts` | of a page of text 1 or 2; of a map at most 3, where 0 means an empty map |

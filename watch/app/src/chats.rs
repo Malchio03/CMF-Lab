@@ -24,6 +24,8 @@ pub struct Chats {
     reply_count: usize,
     /// Whether the open chat takes a reply at all.
     takes_reply: bool,
+    /// Whether the phone said that it takes none.
+    read_only: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -88,6 +90,7 @@ impl Chats {
             replies: [Text::new(); REPLIES_MAX],
             reply_count: 0,
             takes_reply: false,
+            read_only: false,
         }
     }
 
@@ -116,7 +119,7 @@ impl Chats {
                 self.open.text.push(text);
             }
             Message::Replies(replies) => {
-                self.takes_reply = replies.open;
+                (self.takes_reply, self.read_only) = (replies.open, !replies.open);
                 self.reply_count = replies.as_slice().len();
                 for (place, text) in self.replies.iter_mut().zip(replies.as_slice()) {
                     place.set(text);
@@ -131,7 +134,7 @@ impl Chats {
     pub fn open(&mut self, chat: u16) {
         let name = self.lines().iter().find(|line| line.chat == chat).map(|line| line.name);
         self.open = Open { chat, name: name.unwrap_or_default(), pages: Pages::FIRST, text: Text::new() };
-        (self.reply_count, self.takes_reply) = (0, false);
+        (self.reply_count, self.takes_reply, self.read_only) = (0, false, false);
     }
 
     /// The list begins at the newest chat again.
@@ -293,6 +296,9 @@ pub fn draw_chat(s: &mut impl Surface, link: &Link, chats: &Chats, pressed: Opti
     if let Some((notice, colour)) = link.notice(about).map(in_words).or_else(|| failure(link)) {
         line(s, NOTICE_Y, notice, 300, colour);
     }
+    if chats.read_only {
+        line(s, WAY_Y, words::READ_ONLY, 280, MUTED);
+    }
     for &(way, area) in chats.ways() {
         let (label, look) = match way {
             Way::Quick => (words::QUICK, Look::Plain),
@@ -350,7 +356,7 @@ pub(crate) mod tests {
         let mut chats = Chats::new();
         let (name, preview) = ("W".repeat(NAME_MAX), "W".repeat(PREVIEW_MAX));
         for index in 0..4 {
-            let line = ChatLine { index, count: 16, chat: 10 + u16::from(index), name: &name, preview: &preview };
+            let line = ChatLine { index, count: 40, chat: 10 + u16::from(index), name: &name, preview: &preview };
             assert_eq!(chats.take(&Message::Chat(line)), Change::Content);
         }
         chats.open(10);
@@ -370,6 +376,11 @@ pub(crate) mod tests {
         assert_on_the_panel(|s| draw_replies(s, &link, &chats, Some(0)));
         chats.take(&Message::Replies(Replies::new(&[])));
         assert_on_the_panel(|s| draw_chat(s, &Link::new(), &chats, None));
+        chats.take(&Message::Replies(Replies::closed()));
+        assert!(chats.read_only);
+        assert_on_the_panel(|s| draw_chat(s, &link, &chats, None));
+        chats.open(11);
+        assert!(!chats.read_only, "not known yet");
     }
 
     #[test]
