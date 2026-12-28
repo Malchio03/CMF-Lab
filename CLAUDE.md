@@ -23,13 +23,22 @@ Read `README.md`, `docs/architecture.md` and `protocol/README.md` first. This fi
 | 5 | WhatsApp: notifications and quick replies | Done, not tried with WhatsApp itself |
 | 6 | Navigation: OpenStreetMap, route, GPS, directions | Done, tried with an emulated GPS and the real servers |
 | | New look from the owner's drawings, a keypad for replies, volume, "end the trip" | Done |
-| 7 | End-to-end tests, GitHub Actions, documentation, license proposal | In progress |
+| 7 | End-to-end tests, GitHub Actions, documentation, license proposal | Done, the owner has to choose the license |
+
+## Next steps
+
+1. The owner chooses a license (proposed: Apache-2.0). Then add `LICENSE`, and change the last section of `README.md`.
+2. Try the companion on a real phone: Spotify, Metrolist, WhatsApp, GPS, the start after a reboot. No watch is needed.
+3. The watch itself, if and when the owner decides: BLE, the flicker of the map, what the loader's functions need of the
+   stack. None of it can be answered by the simulator.
+4. The watch app has no icon for the menu yet. Packaging needs one, and is not set up on purpose.
 
 ## Decisions that are easy to forget
 
 - The watch has no random source. `epoch` must be stored before the first HELLO, or old sessions could be replayed.
 - 2 of the 24 digits are check digits, so the code carries 73 bits.
-- A message has 104 bytes after encryption. Title and artist went from 64/48 to 60/40 for that.
+- A message has 104 bytes after encryption. Title and artist went from 64/48 to 56/37 for that, and for the
+  position and the volume.
 - `scripts/make_vectors.py` writes `protocol/vectors.json`. Never edit the JSON by hand or generate it from Rust or
   Kotlin.
 - `cmf-watch-workbench` could not be examined: GitHub answers 404 for it, also with the owner's account
@@ -49,12 +58,13 @@ Read `README.md`, `docs/architecture.md` and `protocol/README.md` first. This fi
 - Debug builds also treat their own notifications as a messenger's, for `MessagesTest`.
 - The map redraws the whole screen once a second into the SDK's single buffer. Whether that flickers can only be seen on
   a watch; the SDK's "direct display" has a second buffer.
-- `scripts/e2e-android` decrypts what the phone says and checks its order, because the watch gives nothing back for a map.
+- `scripts/e2e-android` decrypts what the phone says and checks its order, because the watch gives nothing back for a
+  map.
 - In tests use 127.0.0.1: Android's default loopback address is IPv6.
 - A `User-Agent` for the map servers names the app and nobody personally. Logs never contain an address of a request.
-- `watch/app/src/glyphs.rs` is generated: `python3 scripts/make_glyphs.py <folder with Inter>`. The symbols come from the
-  owner's sheet, `watch/design/symbols.webp`; those it does not have (slight and sharp turns, roundabout, gear, the user
-  on the map) are drawn in the script. Emoji, and letters that the fonts lack, are shown as a box and never as "?",
+- `watch/app/src/glyphs.rs` is generated: `python3 scripts/make_glyphs.py <folder with Inter>`. The symbols come from
+  the owner's sheet, `watch/design/symbols.webp`; those it does not have (slight and sharp turns, roundabout, gear, the
+  user on the map) are drawn in the script. Emoji, and letters that the fonts lack, are shown as a box and never as "?",
   which would turn a statement into a question; hearts are the exception.
 - One volume command at a time: the next level counts from what the phone made of the last one, because phones have as
   few as 7 steps. What was turned before the app was hidden or the screen opened is dropped.
@@ -71,6 +81,8 @@ Read `README.md`, `docs/architecture.md` and `protocol/README.md` first. This fi
   owner's virtual device does not change.
 
 ## Commands
+
+GitHub runs all but the last one after every push to `main` (`.github/workflows/ci.yml`).
 
 ```bash
 (cd watch && cargo test && cargo clippy --all-targets && cargo fmt --check)

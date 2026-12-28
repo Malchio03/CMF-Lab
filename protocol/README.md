@@ -174,8 +174,8 @@ SYNC names what the watch shows. The phone answers with the present state of tha
 until the next SYNC. Nothing is sent for screens that nobody is looking at. Topic `none` has no state: the answer is
 PONG.
 
-The answer to PING is PONG, or the present state if it is not what the watch shows. A change that the phone's system does
-not report reaches the watch this way, after ten quiet seconds at the latest.
+The answer to PING is PONG, or the present state if it is not what the watch shows. A change that the phone's system
+does not report reaches the watch this way, after ten quiet seconds at the latest.
 
 ## Delivery rules
 

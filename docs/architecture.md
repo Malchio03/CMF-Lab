@@ -44,10 +44,10 @@ The SDK documents that the position in `TOUCH_UP` is not reliable. A tap therefo
 
 The SDK's font has hard edges and few letters. The design asks for smooth ones, so `scripts/make_glyphs.py` draws Inter
 and the symbols of `watch/design/symbols.webp` with four strengths for each pixel, and `paint.rs` turns them into the
-rectangles that the SDK offers. Equal rows are stored once, which suits letters: an upright stroke is one tall rectangle.
-Together they take about 45 KB of the image, its largest part, so the large font has only the letters of Italian and
-English; a title with others is shown in the small one. A font engine on the watch would need the outlines, a
-rasteriser and memory for its results.
+rectangles that the SDK offers. Equal rows are stored once, which suits letters: an upright stroke is one tall
+rectangle. Together they take about 45 KB of the image, its largest part, so the large font has only the letters of
+Italian and English; a title with others is shown in the small one. A font engine on the watch would need the outlines,
+a rasteriser and memory for its results.
 
 ### Nine keys instead of a keyboard
 
@@ -58,9 +58,9 @@ the watch until the messenger has it: a reply that got lost can be sent again wi
 
 ### Music has a screen for each player
 
-The user opens Spotify or Metrolist, not "music", and a command says which one it is for. Otherwise the watch could
-show one player and stop the other. The watch counts the seconds of a track by itself; the phone reports a position only
-when it jumps. The crown gives many clicks in a row, so the volume is sent once it rests, and the next one only after the
+The user opens Spotify or Metrolist, not "music", and a command says which one it is for. Otherwise the watch could show
+one player and stop the other. The watch counts the seconds of a track by itself; the phone reports a position only when
+it jumps. The crown gives many clicks in a row, so the volume is sent once it rests, and the next one only after the
 phone has answered: a phone may have no more than 7 steps, so the level it chose is where the next click starts.
 
 What Android does not report, such as the volume of headphones that were just plugged in, comes with the answer to the
@@ -150,9 +150,9 @@ reconnection. `protocol/README.md` has the full rules.
 ### The state is not on the stack
 
 The loader gives an app 8 KiB of stack without a guard, so an overflow changes other memory and shows up later as
-something else. The state of the app takes about 3 KiB, and building it on the stack took copies of it as well: the deepest
-chain of calls needed 7.2 KB. It is therefore a static, built by the compiler, and the chain needs 4.2 KB; that costs 2 KB
-of the image. `scripts/check-stack` adds up the frames along that chain, which is the handshake.
+something else. The state of the app takes about 3 KiB, and building it on the stack took copies of it as well: the
+deepest chain of calls needed 7.2 KB. It is therefore a static, built by the compiler, and the chain needs 4.2 KB; that
+costs 2 KB of the image. `scripts/check-stack` adds up the frames along that chain, which is the handshake.
 
 ### The phone does the heavy work
 

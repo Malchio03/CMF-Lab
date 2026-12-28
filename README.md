@@ -58,6 +58,9 @@ cd phone
 
 `check-size` only builds the program. Packaging it and installing it on a watch are not set up here on purpose.
 
+GitHub Actions runs all of this after every push, except `scripts/e2e-android`: an emulator would use up most of the free
+minutes of a private repository.
+
 ## Watch safety
 
 Community apps need a modified firmware on the watch. Flashing it can go wrong, and this project has not verified a way
