@@ -22,7 +22,7 @@
     <string name="change">Change</string>
 
     <string name="pairing_title">Pairing code</string>
-    <string name="pairing_explanation">Open CMF Lab on the watch, tap Music and type these digits. They are shown only once. The watch and this phone use them to encrypt everything they send.</string>
+    <string name="pairing_explanation">Open CMF Lab on the watch, tap any symbol and type these digits. They are shown only once. The watch and this phone use them to encrypt everything they send.</string>
     <string name="pairing_done">A code was already created. A new one disconnects the watch until you type it there.</string>
     <string name="pairing_new">New code</string>
     <string name="done">Done</string>
@@ -53,7 +53,7 @@
     <string name="travel_bike">Bike</string>
     <string name="travel_car">Car</string>
     <string name="trip_searching">Finding the way</string>
-    <string name="trip_underway">On the way: open Map on the watch</string>
+    <string name="trip_underway">On the way: open Maps on the watch</string>
     <string name="trip_off_route">Off the route, looking for another way</string>
     <string name="trip_arrived">Arrived</string>
     <string name="trip_failed">No way found. Trying again soon.</string>

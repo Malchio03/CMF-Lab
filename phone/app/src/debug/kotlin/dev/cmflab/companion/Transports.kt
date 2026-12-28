@@ -16,6 +16,12 @@ val createTransport: TransportFactory = { context, handler, store, listener ->
     }
 }
 
+/**
+ * Devices to choose from besides the paired ones. On a phone with a cable, `adb reverse tcp:7070 tcp:7070` makes the
+ * computer's port one of its own.
+ */
+val simulators = mapOf(SimulatorTransport.PREFIX + "127.0.0.1:7070" to "Simulator (USB, port 7070)")
+
 /** Frames as lines of hex over TCP, as `scripts/sim --tcp` speaks. From an emulator, 10.0.2.2 is the computer. */
 class SimulatorTransport(
     @Suppress("unused") private val context: Context,

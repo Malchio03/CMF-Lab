@@ -36,6 +36,15 @@ The first run downloads and builds the SDK's simulator. The fake phone prints a 
 watch and type it with the mouse. The mouse wheel is the crown. Stop the fake phone with Ctrl+C and start it again to
 see how the app handles a lost connection. `scripts/sim cmflab --help` lists the keys and the options for scripted runs.
 
+The companion can be tried on a real phone without a watch. Its debug build offers "Simulator (USB, port 7070)" as a
+watch; the cable takes the place of Bluetooth:
+
+```bash
+adb install -r phone/app/build/outputs/apk/debug/app-debug.apk    # built as described below
+adb reverse tcp:7070 tcp:7070                                     # again after the cable was unplugged
+scripts/sim cmflab --tcp 7070
+```
+
 ## Develop
 
 ```bash

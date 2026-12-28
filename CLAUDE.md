@@ -28,6 +28,7 @@ Read `README.md`, `docs/architecture.md` and `protocol/README.md` first. This fi
 ## Next steps
 
 1. Try the companion on a real phone: Spotify, Metrolist, WhatsApp, GPS, the start after a reboot. No watch is needed.
+   The owner does it with the list in `~/Desktop/CMF-Lab-guide/9-prova-sul-telefono.pdf`; wait for the results.
 2. The watch itself, if and when the owner decides: BLE, the flicker of the map, what the loader's functions need of the
    stack. None of it can be answered by the simulator.
 3. The watch app has no icon for the menu yet. Packaging needs one, and is not set up on purpose.
@@ -51,7 +52,8 @@ Read `README.md`, `docs/architecture.md` and `protocol/README.md` first. This fi
 - The image is close to its limit. If something has to go: `opt-level = "z"` saves 3 KB, the letters outside Latin-1 in
   the small font 6 KB.
 - `BleTransport` was compiled and linted, never executed: the emulator talks to the simulator through
-  `SimulatorTransport` (debug builds only, watch address `sim:10.0.2.2:port`).
+  `SimulatorTransport` (debug builds only, watch address `sim:10.0.2.2:port`). On a phone the same class works through
+  `adb reverse`, and the debug build lists that simulator among the watches.
 - Compose BOM 2026.09.00 is the newest that compiles with platform 37.0; later ones want 37.1.
 - The newest HELLO is stored per pairing `generation`, so a service that is stopping cannot spoil a new pairing.
 - The state of a screen never takes more than 4 messages: the SDK's incoming queue holds 4.

@@ -123,7 +123,7 @@ private class Setup(
     companion object {
         fun read(context: Context, store: Store): Setup {
             val allowed = context.checkSelfPermission(BLUETOOTH_CONNECT) == PERMISSION_GRANTED
-            val bonded = if (allowed) bonded(context) else emptyList()
+            val bonded = if (allowed) bonded(context) + simulators.map { (address, name) -> Device(name, address) } else emptyList()
             val watch = store.watch?.let { address -> bonded.find { it.address == address } ?: Device(address, address) }
             return Setup(
                 allowed, bonded, watch, store.pairing != null, store.enabled, NotificationAccess.isGranted(context),

@@ -20,7 +20,7 @@
     <string name="change">Cambia</string>
 
     <string name="pairing_title">Codice di abbinamento</string>
-    <string name="pairing_explanation">Apri CMF Lab sull\'orologio, tocca Music e digita queste cifre. Vengono mostrate una volta sola. L\'orologio e questo telefono le usano per cifrare tutto ciò che si inviano.</string>
+    <string name="pairing_explanation">Apri CMF Lab sull\'orologio, tocca un simbolo e digita queste cifre. Vengono mostrate una volta sola. L\'orologio e questo telefono le usano per cifrare tutto ciò che si inviano.</string>
     <string name="pairing_done">Un codice è già stato creato. Uno nuovo scollega l\'orologio finché non lo digiti.</string>
     <string name="pairing_new">Nuovo codice</string>
     <string name="done">Fatto</string>
@@ -51,7 +51,7 @@
     <string name="travel_bike">Bici</string>
     <string name="travel_car">Auto</string>
     <string name="trip_searching">Cerco la strada</string>
-    <string name="trip_underway">In viaggio: apri Map sull\'orologio</string>
+    <string name="trip_underway">In viaggio: apri Maps sull\'orologio</string>
     <string name="trip_off_route">Fuori percorso, cerco un\'altra strada</string>
     <string name="trip_arrived">Arrivato</string>
     <string name="trip_failed">Nessuna strada trovata. Riprovo tra poco.</string>
