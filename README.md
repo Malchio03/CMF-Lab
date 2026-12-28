@@ -73,7 +73,6 @@ to recover a watch afterwards. Nothing in this repository writes to a watch.
 - Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL, fetched while you navigate and
   never stored here. The companion's default servers (Nominatim, FOSSGIS routing, Overpass) are run by the community for
   light use; see [docs/architecture.md](docs/architecture.md) before giving the app to others.
-
 - [Inter](https://rsms.me/inter/) by The Inter Project Authors, SIL Open Font License 1.1
   ([LICENSES/Inter-OFL.txt](LICENSES/Inter-OFL.txt)): the letters on the watch are pictures of it, made by
   `scripts/make_glyphs.py`.
@@ -83,4 +82,7 @@ trademarks of their owners, whose rules for logos have to be checked before this
 
 ## License
 
-Not chosen yet. Until a license file is added, all rights are reserved.
+[Apache License 2.0](LICENSE), copyright 2026 Malchio03. [NOTICE](NOTICE) has to go along with every copy.
+
+The license covers the code and the documentation of this project. It does not cover the names and symbols of other
+products (section 6 of the license), and Inter keeps its own.

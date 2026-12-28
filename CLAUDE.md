@@ -23,15 +23,15 @@ Read `README.md`, `docs/architecture.md` and `protocol/README.md` first. This fi
 | 5 | WhatsApp: notifications and quick replies | Done, not tried with WhatsApp itself |
 | 6 | Navigation: OpenStreetMap, route, GPS, directions | Done, tried with an emulated GPS and the real servers |
 | | New look from the owner's drawings, a keypad for replies, volume, "end the trip" | Done |
-| 7 | End-to-end tests, GitHub Actions, documentation, license proposal | Done, the owner has to choose the license |
+| 7 | End-to-end tests, GitHub Actions, documentation, license proposal | Done |
 
 ## Next steps
 
-1. The owner chooses a license (proposed: Apache-2.0). Then add `LICENSE`, and change the last section of `README.md`.
-2. Try the companion on a real phone: Spotify, Metrolist, WhatsApp, GPS, the start after a reboot. No watch is needed.
-3. The watch itself, if and when the owner decides: BLE, the flicker of the map, what the loader's functions need of the
+1. Try the companion on a real phone: Spotify, Metrolist, WhatsApp, GPS, the start after a reboot. No watch is needed.
+2. The watch itself, if and when the owner decides: BLE, the flicker of the map, what the loader's functions need of the
    stack. None of it can be answered by the simulator.
-4. The watch app has no icon for the menu yet. Packaging needs one, and is not set up on purpose.
+3. The watch app has no icon for the menu yet. Packaging needs one, and is not set up on purpose.
+4. Before anybody else gets the apps: the rules for the logos, and the notices of the libraries that are built in.
 
 ## Decisions that are easy to forget
 
@@ -75,6 +75,8 @@ Read `README.md`, `docs/architecture.md` and `protocol/README.md` first. This fi
   own time only when the loader agreed.
 - `com.metrolist.music` as Metrolist's package name comes from APKMirror and IzzyOnDroid (checked on 2026-12-28).
 - `scripts/e2e` and `scripts/e2e-android` with `SHOTS=folder` keep the watch's screenshots.
+- The license is Apache-2.0, chosen by the owner on 2026-12-28. `LICENSE` is the unchanged text of apache.org; what is
+  special to this project goes in `NOTICE`.
 - Commits alternate the `Co-Authored-By` line between the owner (name and noreply address from the local Git
   configuration) and Claude. The owner asked for it.
 - The computer has 8 GB: run `./gradlew --stop` before using the emulator, and start it with `-read-only` so that the

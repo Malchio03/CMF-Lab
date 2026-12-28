@@ -3,6 +3,7 @@ name = "cmflab"
 description = "CMF Lab for the CMF Watch Pro 2: launcher, music and settings, connected to the phone"
 edition.workspace = true
 version.workspace = true
+license.workspace = true
 publish.workspace = true
 rust-version.workspace = true
 

@@ -3,6 +3,7 @@ name = "cmflab-protocol"
 description = "CMF Lab watch-phone protocol: pairing, encryption and messages"
 edition.workspace = true
 version.workspace = true
+license.workspace = true
 publish.workspace = true
 rust-version.workspace = true
 
