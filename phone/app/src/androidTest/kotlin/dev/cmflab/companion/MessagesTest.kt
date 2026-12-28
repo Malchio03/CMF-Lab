@@ -18,7 +18,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.concurrent.CopyOnWriteArrayList
 
-/** On the watch: pair, open WhatsApp, the second chat, the third quick reply, then one that is typed. */
+/** On the watch: pair, open WhatsApp, the second chat, the third quick reply, then one that is typed after the chat was read. */
 @RunWith(AndroidJUnit4::class)
 class MessagesTest : WatchTest() {
     private val notifications by lazy { context.getSystemService(NotificationManager::class.java) }
@@ -26,6 +26,7 @@ class MessagesTest : WatchTest() {
     private val messenger = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             replies += intent.getStringExtra("to") + ": " + RemoteInput.getResultsFromIntent(intent)?.getCharSequence("text")
+            notifications.cancel("Zoë", 1) // as when the user reads it on the phone
         }
     }
 

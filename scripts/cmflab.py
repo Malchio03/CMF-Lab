@@ -126,8 +126,10 @@ def encode(kind, **f):
             match f["topic"]:
                 case "music":
                     return topic + bytes([PLAYERS[f["player"]]])
+                case "messages":
+                    return topic + bytes([f["page"]])
                 case "chat":
-                    return topic + struct.pack("<H", f["chat"])
+                    return topic + struct.pack("<HB", f["chat"], f["page"])
             return topic
         case "command":
             command = struct.pack("<BHB", COMMAND, f["id"], ACTIONS[f["action"]])
@@ -157,7 +159,8 @@ def encode(kind, **f):
         case "chat_gone":
             return struct.pack("<BHBB", CHAT_TEXT, f["chat"], 0, 0)
         case "chat_text":
-            return struct.pack("<BHBB", CHAT_TEXT, f["chat"], f["part"], f["parts"]) + text(f["text"], TEXT_MAX)
+            start = struct.pack("<BHBB", CHAT_TEXT, f["chat"], f["page"], f["pages"])
+            return start + bytes([f["part"], f["parts"]]) + text(f["text"], TEXT_MAX)
         case "replies":
             return bytes([REPLIES, f["open"], len(f["texts"])]) + b"".join(text(t, QUICK_REPLY_MAX) for t in f["texts"])
         case "directions":

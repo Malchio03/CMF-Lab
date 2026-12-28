@@ -2,8 +2,8 @@
 //! other side may run a different version, or have a bug.
 
 use crate::{
-    ARTIST_MAX, CHATS_MAX, MAP_PARTS_MAX, NAME_MAX, PARTS_MAX, PLAIN_MAX, PREVIEW_MAX, Plain, QUICK_REPLY_MAX,
-    REPLIES_MAX, REPLY_MAX, STREET_MAX, TEXT_MAX, TITLE_MAX, Text,
+    ARTIST_MAX, CHATS_MAX, MAP_PARTS_MAX, NAME_MAX, PAGES_MAX, PARTS_MAX, PLAIN_MAX, PREVIEW_MAX, Plain,
+    QUICK_REPLY_MAX, REPLIES_MAX, REPLY_MAX, STREET_MAX, TEXT_MAX, TITLE_MAX, Text,
 };
 
 const SYNC: u8 = 0x01;
@@ -19,6 +19,7 @@ const DIRECTIONS: u8 = 0x87;
 const MAP: u8 = 0x88;
 
 const TOPIC_MUSIC: u8 = 1;
+const TOPIC_MESSAGES: u8 = 2;
 const TOPIC_CHAT: u8 = 4;
 
 const REPLY: u8 = 5;
@@ -33,7 +34,7 @@ const _: () = {
     assert!(1 + 4 + 2 * 2 + 1 + TITLE_MAX + 1 + ARTIST_MAX <= PLAIN_MAX);
     assert!(1 + 2 + 1 + 2 + 1 + REPLY_MAX <= PLAIN_MAX);
     assert!(1 + 1 + 1 + 2 + 1 + NAME_MAX + 1 + PREVIEW_MAX <= PLAIN_MAX);
-    assert!(1 + 2 + 1 + 1 + 1 + TEXT_MAX <= PLAIN_MAX);
+    assert!(1 + 2 + 2 + 2 + 1 + TEXT_MAX <= PLAIN_MAX);
     assert!(1 + 1 + 1 + REPLIES_MAX * (1 + QUICK_REPLY_MAX) <= PLAIN_MAX);
 };
 
@@ -43,11 +44,16 @@ pub enum Topic {
     /// Nothing the phone has to feed: the launcher, the settings.
     None,
     Music(PlayerId),
-    /// The list of chats.
-    Messages,
+    /// A page of the list of chats.
+    Messages {
+        page: u8,
+    },
     Map,
-    /// One chat, by the number that the phone gave it.
-    Chat(u16),
+    /// A page of one chat, by the number that the phone gave it. Page 0 has the newest messages.
+    Chat {
+        chat: u16,
+        page: u8,
+    },
 }
 
 /// The players that the watch knows.
@@ -253,7 +259,7 @@ pub enum Message<'a> {
     /// Phone to watch: the chat the watch shows does not exist any more.
     ChatGone { chat: u16 },
     /// Phone to watch.
-    ChatText { chat: u16, part: u8, parts: u8, text: &'a str },
+    ChatText { chat: u16, page: u8, pages: u8, part: u8, parts: u8, text: &'a str },
     /// Phone to watch.
     Replies(Replies<'a>),
     /// Phone to watch.
@@ -281,11 +287,12 @@ impl<'a> Message<'a> {
                 match topic {
                     Topic::None => out.push(&[0]),
                     Topic::Music(player) => out.push(&[TOPIC_MUSIC, player as u8]),
-                    Topic::Messages => out.push(&[2]),
+                    Topic::Messages { page } => out.push(&[TOPIC_MESSAGES, page]),
                     Topic::Map => out.push(&[3]),
-                    Topic::Chat(chat) => {
+                    Topic::Chat { chat, page } => {
                         out.push(&[TOPIC_CHAT]);
                         out.push(&chat.to_le_bytes());
+                        out.push(&[page]);
                     }
                 }
             }
@@ -330,10 +337,10 @@ impl<'a> Message<'a> {
                 out.push(&chat.to_le_bytes());
                 out.push(&[0, 0]);
             }
-            Message::ChatText { chat, part, parts, text } => {
+            Message::ChatText { chat, page, pages, part, parts, text } => {
                 out.push(&[CHAT_TEXT]);
                 out.push(&chat.to_le_bytes());
-                out.push(&[part, parts]);
+                out.push(&[page, pages, part, parts]);
                 push_text(&mut out, text, TEXT_MAX);
             }
             Message::Replies(replies) => {
@@ -390,9 +397,14 @@ impl<'a> Message<'a> {
             },
             CHAT_TEXT => {
                 let chat = bytes.id()?;
-                match bytes.place(PARTS_MAX)? {
+                match bytes.place(PAGES_MAX)? {
                     (_, 0) => Message::ChatGone { chat },
-                    (part, parts) => Message::ChatText { chat, part, parts, text: bytes.text(TEXT_MAX)? },
+                    (page, pages) => match bytes.place(PARTS_MAX)? {
+                        (_, 0) => return Err(DecodeError::BadValue),
+                        (part, parts) => {
+                            Message::ChatText { chat, page, pages, part, parts, text: bytes.text(TEXT_MAX)? }
+                        }
+                    },
                 }
             }
             REPLIES => {
@@ -499,9 +511,9 @@ impl<'a> Reader<'a> {
         Ok(match self.byte()? {
             0 => Topic::None,
             TOPIC_MUSIC => Topic::Music(self.player()?),
-            2 => Topic::Messages,
+            TOPIC_MESSAGES => Topic::Messages { page: self.byte()? },
             3 => Topic::Map,
-            TOPIC_CHAT => Topic::Chat(self.id()?),
+            TOPIC_CHAT => Topic::Chat { chat: self.id()?, page: self.byte()? },
             _ => return Err(DecodeError::BadValue),
         })
     }
@@ -574,7 +586,7 @@ mod tests {
         [
             Message::Player(state),
             Message::Chat(line),
-            Message::ChatText { chat: 7, part: 0, parts: 1, text: "Sì" },
+            Message::ChatText { chat: 7, page: 0, pages: 1, part: 0, parts: 1, text: "Sì" },
             Message::Replies(Replies::new(&["Sì", "No"])),
             Message::Directions(Directions { street: "Via Nicolò", ..Directions::default() }),
             Message::Map { part: 0, parts: 1, lines: Lines(&[0x82, 0, 0, 5, 250]) },

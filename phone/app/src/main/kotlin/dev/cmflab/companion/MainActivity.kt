@@ -230,6 +230,7 @@ private fun AccessCard(state: Setup) {
 
 @Composable
 private fun MessagesCard(store: Store) {
+    val context = LocalContext.current
     var shown by remember { mutableStateOf(store.showMessages) }
     var replies by remember { mutableStateOf(List(Message.REPLIES_MAX) { store.quickReplies.getOrElse(it) { "" } }) }
     Section(R.string.messages_title) {
@@ -238,6 +239,7 @@ private fun MessagesCard(store: Store) {
             Switch(shown, {
                 shown = it
                 store.showMessages = it
+                WatchService.messagesChanged(context)
             })
         }
         if (!shown) return@Section

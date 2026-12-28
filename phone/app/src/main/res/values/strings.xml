@@ -33,7 +33,7 @@
     <string name="access_open">Open the settings</string>
 
     <string name="messages_title">Messages</string>
-    <string name="messages_explanation">Show WhatsApp messages on the watch. They travel encrypted, and stay on it only while the app is open.</string>
+    <string name="messages_explanation">Show WhatsApp messages on the watch. They travel encrypted. The phone remembers recent chats for a day, also after you read them, but only while the connection runs and never on disk. Turning this off forgets them.</string>
     <string name="messages_replies">Answers to choose from on the watch:</string>
     <string-array name="quick_replies">
         <item>Yes</item>

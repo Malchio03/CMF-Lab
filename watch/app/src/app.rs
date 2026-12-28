@@ -271,6 +271,14 @@ impl App {
                 }
             }
             Screen::Volume(_) => self.change_volume(clicks, now),
+            Screen::Messages if self.link.status() == Status::Ready && self.chats.turn_list(clicks) => {
+                self.link.show(self.chats.list_topic());
+                self.dirty = true;
+            }
+            Screen::Chat if self.link.status() == Status::Ready && self.chats.turn_text(clicks) => {
+                self.link.show(self.chats.chat_topic());
+                self.dirty = true;
+            }
             _ => {}
         }
     }
@@ -543,6 +551,12 @@ impl App {
         if !matches!(self.screen, Screen::Music(_) | Screen::Volume(_)) {
             self.player.outdate();
         }
+        if self.screen == Screen::Launcher {
+            self.chats.rewind();
+        }
+        if matches!(screen, Screen::Replies | Screen::Write) {
+            self.chats.show_newest();
+        }
         self.screen = screen;
         self.map = Map::new();
         self.entry = Entry::new(); // half a code must not wait on a watch that lies around
@@ -556,8 +570,8 @@ impl App {
                 }
                 Topic::Music(player)
             }
-            Screen::Messages => Topic::Messages,
-            Screen::Chat | Screen::Replies | Screen::Write => Topic::Chat(self.chats.current()),
+            Screen::Messages => self.chats.list_topic(),
+            Screen::Chat | Screen::Replies | Screen::Write => self.chats.chat_topic(),
             Screen::Map => Topic::Map,
             Screen::Launcher | Screen::Pairing | Screen::Settings => Topic::None,
         });
@@ -688,14 +702,23 @@ mod tests {
         let (mut app, mut phone) = playing();
         app.input(Input::Back, 0);
         tap(&mut app, launcher::centre_of(Screen::Messages));
-        assert_eq!(Message::decode(phone.hear(send(&mut app)).as_bytes()), Ok(Message::Sync(Topic::Messages)));
+        assert_eq!(
+            Message::decode(phone.hear(send(&mut app)).as_bytes()),
+            Ok(Message::Sync(Topic::Messages { page: 0 }))
+        );
         for (index, chat) in [(0, 40), (1, 41)] {
             let line = ChatLine { index, count: 2, chat, name: "Zoë", preview: "Ci sei?" };
             app.receive(phone.say(Message::Chat(line)).as_bytes(), 0);
         }
         tap(&mut app, chats::tests::row_centre(0));
-        assert_eq!(Message::decode(phone.hear(send(&mut app)).as_bytes()), Ok(Message::Sync(Topic::Chat(40))));
-        app.receive(phone.say(Message::ChatText { chat: 40, part: 0, parts: 1, text: "Ci sei?" }).as_bytes(), 0);
+        assert_eq!(
+            Message::decode(phone.hear(send(&mut app)).as_bytes()),
+            Ok(Message::Sync(Topic::Chat { chat: 40, page: 0 }))
+        );
+        app.receive(
+            phone.say(Message::ChatText { chat: 40, page: 0, pages: 1, part: 0, parts: 1, text: "Ci sei?" }).as_bytes(),
+            0,
+        );
         app.receive(phone.say(Message::Replies(Replies::new(&["Sì", "No"]))).as_bytes(), 0);
         (app, phone)
     }
@@ -821,6 +844,23 @@ mod tests {
     }
 
     #[test]
+    fn a_reply_from_an_old_page_answers_the_newest_message() {
+        let (mut app, mut phone) = chatting();
+        let page = |page, text| Message::ChatText { chat: 40, page, pages: 2, part: 0, parts: 1, text };
+        app.receive(phone.say(page(0, "Ci sei?")).as_bytes(), 0);
+        app.input(Input::Turn(-1), 0);
+        let asked = phone.hear(send(&mut app));
+        assert_eq!(Message::decode(asked.as_bytes()), Ok(Message::Sync(Topic::Chat { chat: 40, page: 1 })));
+        app.receive(phone.say(page(1, "Ieri")).as_bytes(), 0);
+        tap(&mut app, chats::tests::way_centre(Way::Write));
+        assert_eq!((app.screen(), app.chats.question()), (Screen::Write, ""));
+        let asked = phone.hear(send(&mut app));
+        assert_eq!(Message::decode(asked.as_bytes()), Ok(Message::Sync(Topic::Chat { chat: 40, page: 0 })));
+        app.receive(phone.say(page(0, "Ci sei?")).as_bytes(), 0);
+        assert_eq!(app.chats.question(), "Ci sei?");
+    }
+
+    #[test]
     fn a_list_that_moves_under_the_finger_does_not_open_another_chat() {
         let (mut app, mut phone) = chatting();
         app.input(Input::Back, 0);
@@ -829,7 +869,11 @@ mod tests {
         let line = ChatLine { index: 0, count: 1, chat: 77, name: "Ugo", preview: "Nuovo" };
         app.receive(phone.say(Message::Chat(line)).as_bytes(), 0);
         app.input(Input::Up, 0);
-        assert_eq!(app.chats.current(), 40, "the one that was there when the finger came down");
+        assert_eq!(
+            app.chats.chat_topic(),
+            Topic::Chat { chat: 40, page: 0 },
+            "the one that was there when the finger came down"
+        );
     }
 
     #[test]

@@ -45,9 +45,9 @@ fn expected(vector: &Value) -> Message<'_> {
         "sync" => Message::Sync(match text(vector, "topic") {
             "none" => Topic::None,
             "music" => Topic::Music(player()),
-            "messages" => Topic::Messages,
+            "messages" => Topic::Messages { page: small("page") },
             "map" => Topic::Map,
-            "chat" => Topic::Chat(chat()),
+            "chat" => Topic::Chat { chat: chat(), page: small("page") },
             other => panic!("unknown topic {other}"),
         }),
         "command" => Message::Command {
@@ -99,9 +99,14 @@ fn expected(vector: &Value) -> Message<'_> {
             preview: text(vector, "preview"),
         }),
         "chat_gone" => Message::ChatGone { chat: chat() },
-        "chat_text" => {
-            Message::ChatText { chat: chat(), part: small("part"), parts: small("parts"), text: text(vector, "text") }
-        }
+        "chat_text" => Message::ChatText {
+            chat: chat(),
+            page: small("page"),
+            pages: small("pages"),
+            part: small("part"),
+            parts: small("parts"),
+            text: text(vector, "text"),
+        },
         "replies" => {
             let texts: Vec<_> = vector["texts"].as_array().unwrap().iter().map(|t| t.as_str().unwrap()).collect();
             Message::Replies(if vector["open"] == true { Replies::new(&texts) } else { Replies::closed() })

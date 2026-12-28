@@ -110,11 +110,27 @@
     "artist": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
    },
    {
+    "name": "sync the second page of chats",
+    "hex": "010201",
+    "kind": "sync",
+    "topic": "messages",
+    "page": 1
+   },
+   {
     "name": "sync one chat",
-    "hex": "01040102",
+    "hex": "0104010200",
     "kind": "sync",
     "topic": "chat",
-    "chat": 513
+    "chat": 513,
+    "page": 0
+   },
+   {
+    "name": "sync an old page of a chat",
+    "hex": "01040102ff",
+    "kind": "sync",
+    "topic": "chat",
+    "chat": 513,
+    "page": 255
    },
    {
     "name": "command reply",
@@ -150,10 +166,10 @@
    },
    {
     "name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
-    "hex": "8403040100206e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e4070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070",
+    "hex": "840f100100206e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e4070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070",
     "kind": "chat",
-    "index": 3,
-    "count": 4,
+    "index": 15,
+    "count": 16,
     "chat": 1,
     "preview": "pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp"
    },
@@ -174,18 +190,22 @@
    },
    {
     "name": "text in one part",
-    "hex": "850102000107556e6f0a647565",
+    "hex": "8501020001000107556e6f0a647565",
     "kind": "chat_text",
     "chat": 513,
+    "page": 0,
+    "pages": 1,
     "part": 0,
     "parts": 1,
     "text": "Uno\ndue"
    },
    {
     "name": "longest text",
-    "hex": "850102010260787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878",
+    "hex": "8501020f10010260787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878",
     "kind": "chat_text",
     "chat": 513,
+    "page": 15,
+    "pages": 16,
     "part": 1,
     "parts": 2,
     "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
@@ -633,8 +653,18 @@
     "error": "bad_length"
    },
    {
+    "name": "sync one chat without a page",
+    "hex": "01040102",
+    "error": "bad_length"
+   },
+   {
+    "name": "sync the chats without a page",
+    "hex": "0102",
+    "error": "bad_length"
+   },
+   {
     "name": "sync chat 0",
-    "hex": "01040000",
+    "hex": "0104000000",
     "error": "bad_id"
    },
    {
@@ -664,7 +694,7 @@
    },
    {
     "name": "more chats than allowed",
-    "hex": "84000501000000",
+    "hex": "84001101000000",
     "error": "bad_value"
    },
    {
@@ -678,13 +708,28 @@
     "error": "bad_length"
    },
    {
+    "name": "text page past the end",
+    "hex": "8501000101000100",
+    "error": "bad_value"
+   },
+   {
+    "name": "more text pages than allowed",
+    "hex": "8501000011000100",
+    "error": "bad_value"
+   },
+   {
     "name": "text part past the end",
-    "hex": "850100010100",
+    "hex": "8501000001010100",
     "error": "bad_value"
    },
    {
     "name": "more text parts than allowed",
-    "hex": "850100000300",
+    "hex": "8501000001000300",
+    "error": "bad_value"
+   },
+   {
+    "name": "page of text without a part",
+    "hex": "85010000010000",
     "error": "bad_value"
    },
    {

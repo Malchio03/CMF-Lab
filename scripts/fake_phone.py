@@ -30,9 +30,15 @@ PLAYLIST = [
 
 
 CHATS = {
-    301: ("Zoë", "Ci vediamo alle otto davanti al cinema? Se piove andiamo da me."),
-    302: ("Gruppo di prova", "Ada: chi porta il dolce?\nUgo: io 🍰"),
+    # number: name, pages of text, the newest first
+    301: ("Zoë", ["Ci vediamo alle otto davanti al cinema? Se piove andiamo da me."]),
+    302: ("Gruppo di prova", ["Ada: chi porta il dolce?\nUgo: io 🍰"]),
+    303: ("Bea", ["Trovate!"]),
+    304: ("Carlo", ["› Grazie\nFigurati"]),
+    305: ("Dora", ["Allora a domani\n› A domani", "Hai visto le chiavi?\n› Sono sul tavolo", "Ciao!\n› Ciao Dora"]),
+    306: ("Elio", ["Buon viaggio"]),
 }
+ON_PAGE = 4
 # A walk north through a made-up town, 20 m at a time: the street turns right after 120 m. Lines as in the protocol.
 STEP, CORNER, GOAL = 20, 120, 200
 METRES = 2  # in a unit of the map
@@ -86,7 +92,7 @@ class Phone:
     def __init__(self, pairing):
         self.pairing = pairing
         self.current = self.pending = None  # sessions
-        self.topic, self.chat, self.player = "none", None, None
+        self.topic, self.chat, self.player, self.page = "none", None, None, 0
         self.chats, self.sent = dict(CHATS), []
         self.players = {name: Player(track) for track, name in enumerate(cmflab.PLAYERS)}
         self.volume = 40
@@ -117,10 +123,11 @@ class Phone:
         match plain[0], plain[1:]:
             case cmflab.PING, b"":
                 return [cmflab.encode("pong")]
-            case cmflab.SYNC, body if len(body) in (1, 2, 3):
+            case cmflab.SYNC, body if 1 <= len(body) <= 4:
                 self.topic = {n: t for t, n in cmflab.TOPICS.items()}.get(body[0], "none")
-                self.chat = int.from_bytes(body[1:], "little")
-                self.player = PLAYERS.get(self.chat)
+                self.chat = int.from_bytes(body[1:3], "little")
+                self.player = PLAYERS.get(body[1]) if self.topic == "music" else None
+                self.page = body[-1]
                 return self.state()
             case cmflab.COMMAND, body if len(body) >= 3:
                 action = {n: a for a, n in cmflab.ACTIONS.items()}.get(body[2])
@@ -132,15 +139,19 @@ class Phone:
         if self.topic == "music":
             return [cmflab.encode("player", player=self.player, volume=self.volume, **self.players[self.player].state())]
         if self.topic == "messages":
-            return [
-                cmflab.encode("chat", index=i, count=len(self.chats), chat=chat, name=name, preview=text.replace("\n", " "))
-                for i, (chat, (name, text)) in enumerate(self.chats.items())
-            ] or [cmflab.encode("no_chats")]
+            lines = [
+                cmflab.encode("chat", index=i, count=len(self.chats), chat=chat, name=name, preview=pages[0].split("\n")[-1])
+                for i, (chat, (name, pages)) in enumerate(self.chats.items())
+            ]
+            first = min(self.page, max(0, len(lines) - 1) // ON_PAGE) * ON_PAGE
+            return lines[first:first + ON_PAGE] or [cmflab.encode("no_chats")]
         if self.topic == "chat":
             if self.chat not in self.chats:
                 return [cmflab.encode("chat_gone", chat=self.chat)]
-            text = self.chats[self.chat][1]
-            return [cmflab.encode("chat_text", chat=self.chat, part=0, parts=1, text=text), cmflab.encode("replies", open=True, texts=REPLIES)]
+            pages = self.chats[self.chat][1]
+            page = min(self.page, len(pages) - 1)
+            text = cmflab.encode("chat_text", chat=self.chat, page=page, pages=len(pages), part=0, parts=1, text=pages[page])
+            return [text, cmflab.encode("replies", open=True, texts=REPLIES)]
         if self.topic == "map":
             return self.map()
         return [cmflab.encode("pong")]

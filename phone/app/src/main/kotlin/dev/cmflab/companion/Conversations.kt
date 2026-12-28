@@ -11,19 +11,25 @@ import android.util.Log
 import androidx.core.app.NotificationCompat.MessagingStyle
 import dev.cmflab.core.AckResult
 import dev.cmflab.core.Chat
+import dev.cmflab.core.ChatMessage
+import dev.cmflab.core.RecentChats
+import dev.cmflab.core.ReplyButton
 
 /**
  * The chats behind the notifications of the messengers. Everything comes from what the messenger itself shows to the
  * user, and a reply uses the button of the notification: no private interface, no account, no other access.
+ *
+ * While [wanted] is false nothing is kept.
  */
-class Conversations(private val context: Context, private val onChange: () -> Unit) {
-    private val present = mutableMapOf<String, Conversation>()
+class Conversations(private val context: Context, private val wanted: () -> Boolean, private val onChange: () -> Unit) {
+    private val recent = RecentChats(System::currentTimeMillis)
 
     /** The newest first. */
-    val chats: List<Chat> get() = present.values.sortedByDescending(Conversation::time)
+    val chats: List<Chat> get() = recent.all
 
+    /** Forgets everything and starts again with these. */
     fun reset(notifications: List<StatusBarNotification>) {
-        present.clear()
+        recent.forget()
         notifications.forEach(::add)
         onChange()
     }
@@ -32,54 +38,50 @@ class Conversations(private val context: Context, private val onChange: () -> Un
         if (add(notification)) onChange()
     }
 
-    fun removed(notification: StatusBarNotification) {
-        if (present.remove(notification.key) != null) onChange()
-    }
+    /** The chat stays on the watch: it was only read. */
+    fun removed(notification: StatusBarNotification) = recent.removed(notification.key)
 
     private fun add(posted: StatusBarNotification): Boolean {
         val notification = posted.notification
         // the summary only counts what the other notifications say
         if (posted.packageName !in messengers || notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return false
         val style = MessagingStyle.extractMessagingStyleFromNotification(notification) ?: return false
-        present[posted.key] = Conversation(posted, style)
+        if (!wanted()) return false
+        val name = (style.conversationTitle ?: notification.extras.getCharSequence(Notification.EXTRA_TITLE) ?: "?").toString()
+        // The shortcut is the messenger's own name for the chat. Without one, only the same notification is the same chat.
+        val chat = notification.shortcutId?.let { "${posted.user}\n${posted.packageName}\n$it" } ?: "${posted.key}\n$name"
+        recent.posted(chat, posted.key, name, posted.postTime, messages(style), replyButton(notification))
         return true
     }
 
-    private inner class Conversation(posted: StatusBarNotification, style: MessagingStyle) : Chat {
-        val time = posted.postTime
-        override val name = (style.conversationTitle ?: posted.notification.extras.getCharSequence(Notification.EXTRA_TITLE) ?: "?").toString()
-
-        // A messenger can use one notification for one person after the other.
-        override val key = posted.key + "\n" + (posted.notification.shortcutId ?: name)
-
-        override val messages = style.messages.mapNotNull { message ->
-            val sender = message.person?.name
-            val text = message.text?.toString() ?: return@mapNotNull null
-            when {
-                sender == null || sender == style.user.name -> "› $text" // the user's own, from the phone or from here
-                style.isGroupConversation -> "$sender: $text"
-                else -> text
-            }
+    private fun messages(style: MessagingStyle) = style.messages.mapNotNull { message ->
+        val sender = message.person?.name
+        val text = message.text?.toString() ?: return@mapNotNull null
+        val line = when {
+            sender == null || sender == style.user.name -> RecentChats.OWN_MARK + text
+            style.isGroupConversation -> "$sender: $text"
+            else -> text
         }
+        ChatMessage(message.timestamp, line)
+    }
 
-        private val replyButton = (posted.notification.actions.orEmpty().toList() + Notification.WearableExtender(posted.notification).actions)
-            .firstOrNull { it.actionIntent != null && it.remoteInputs.orEmpty().any(RemoteInput::getAllowFreeFormInput) }
+    private fun replyButton(notification: Notification): ReplyButton? {
+        val button = (notification.actions.orEmpty().toList() + Notification.WearableExtender(notification).actions)
+            .firstOrNull { it.actionIntent != null && it.remoteInputs.orEmpty().any(RemoteInput::getAllowFreeFormInput) } ?: return null
+        return ReplyButton(button.actionIntent) { text -> press(button, text) }
+    }
 
-        override val canReply = replyButton != null
-
-        override fun reply(text: String): AckResult {
-            val button = replyButton ?: return AckResult.UNSUPPORTED
-            val fields = button.remoteInputs.filter(RemoteInput::getAllowFreeFormInput)
-            val filled = Intent()
-            RemoteInput.addResultsToIntent(fields.toTypedArray(), filled, Bundle().apply { fields.forEach { putCharSequence(it.resultKey, text) } })
-            RemoteInput.setResultsSource(filled, RemoteInput.SOURCE_FREE_FORM_INPUT)
-            return try {
-                button.actionIntent.send(context, 0, filled)
-                AckResult.DONE
-            } catch (canceled: PendingIntent.CanceledException) {
-                Log.i("Conversations", "the messenger withdrew the reply button", canceled)
-                AckResult.FAILED
-            }
+    private fun press(button: Notification.Action, text: String): AckResult {
+        val fields = button.remoteInputs.filter(RemoteInput::getAllowFreeFormInput)
+        val filled = Intent()
+        RemoteInput.addResultsToIntent(fields.toTypedArray(), filled, Bundle().apply { fields.forEach { putCharSequence(it.resultKey, text) } })
+        RemoteInput.setResultsSource(filled, RemoteInput.SOURCE_FREE_FORM_INPUT)
+        return try {
+            button.actionIntent.send(context, 0, filled)
+            AckResult.DONE
+        } catch (canceled: PendingIntent.CanceledException) {
+            Log.i("Conversations", "the messenger withdrew the reply button", canceled)
+            AckResult.FAILED
         }
     }
 }

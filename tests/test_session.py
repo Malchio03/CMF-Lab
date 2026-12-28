@@ -51,6 +51,17 @@ class SessionTest(unittest.TestCase):
         watch.finish()
         self.assertEqual(phone.sent, [("Zoë", "Sì arrivo")])
 
+    def test_the_crown_turns_the_pages(self):
+        script = PAIR + (f"{tap('messages')}; wait 600; shot first; c 1; wait 600; shot second; {tap('row 1')}; wait 600; shot newest; "
+                         f"c -2; wait 600; shot oldest; {tap('quick')}; wait 600; {tap('row 1')}; wait 600; shot sent; b; wait 600; shot back")
+        watch = self.watch(script, fresh=True)
+        phone = new_phone(self.folder)
+        peer = Peer(watch.port, phone)
+        watch.finish()
+        self.assertEqual(phone.sent, [("Dora", "Sì")])
+        pages = [m[-1] for m in peer.heard if m[0] == cmflab.SYNC and m[1] == cmflab.TOPICS["chat"]]
+        self.assertEqual((pages[0], pages[-1], max(pages)), (0, 0, 2), "the oldest page, then the newest for the reply")
+
     def test_the_crown_sets_the_volume_once(self):
         watch = self.watch(PAIR + f"{tap('music')}; wait 600; c 6; wait 700; shot volume; {tap('less')}; wait 700; b; wait 300", fresh=True)
         phone = new_phone(self.folder)

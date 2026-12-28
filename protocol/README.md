@@ -92,14 +92,14 @@ ChaCha20-Poly1305 (RFC 8439) with the key of the direction. Nonce: 4 zero bytes,
 
 | Kind | Name | Direction | Content after the kind byte |
 |---|---|---|---|
-| `01` | SYNC | watch → phone | `topic:u8`, then `player:u8` if the topic is 1, or `chat:u16` if it is 4 |
+| `01` | SYNC | watch → phone | `topic:u8`, then `player:u8` if the topic is 1, `page:u8` if it is 2, or `chat:u16 page:u8` if it is 4 |
 | `02` | COMMAND | watch → phone | `id:u16 action:u8`, then what the action needs |
 | `03` | PING | watch → phone | none |
 | `81` | ACK | phone → watch | `id:u16 result:u8` |
 | `82` | PONG | phone → watch | none |
 | `83` | PLAYER | phone → watch | `player:u8 playback:u8 volume:u8 speed:u8 position:u16 duration:u16 title artist` |
 | `84` | CHAT | phone → watch | `index:u8 count:u8`, then `chat:u16 name preview` unless the count is 0 |
-| `85` | CHAT TEXT | phone → watch | `chat:u16 part:u8 parts:u8`, then `text` unless `parts` is 0 |
+| `85` | CHAT TEXT | phone → watch | `chat:u16 page:u8 pages:u8`, then `part:u8 parts:u8 text` unless `pages` is 0 |
 | `86` | REPLIES | phone → watch | `open:u8 count:u8`, then so many texts |
 | `87` | DIRECTIONS | phone → watch | `state:u8 turn:u8 distance:u16 remaining:u32 minutes:u16 street` |
 | `88` | MAP | phone → watch | `part:u8 parts:u8`, then lines unless `parts` is 0 |
@@ -119,10 +119,11 @@ ChaCha20-Poly1305 (RFC 8439) with the key of the direction. Nonce: 4 zero bytes,
 | `state` | 0 no destination, 1 finding the way, 2 under way, 3 off the route, 4 arrived, 5 no way found |
 | `turn` | 0 straight on, 1 slightly left, 2 left, 3 sharp left, 4 slightly right, 5 right, 6 sharp right, 7 turn round, 8 roundabout, 9 arrive |
 | `distance`, `remaining` | metres to the next turn and to the destination; a `distance` of 65535 also means more |
-| `index`, `part` | from 0, always less than `count` or `parts`; 0 if that is 0 |
-| `count` | at most 4, for CHAT and for REPLIES |
+| `index`, `page`, `part` | from 0, always less than `count`, `pages` or `parts`; 0 if that is 0. The `page` of a SYNC can be any |
+| `count` | of all chats, at most 16; for REPLIES at most 4 |
+| `pages` | of the text of a chat, at most 16, where 0 means that the chat is gone |
 | `open` | 1 if the chat takes a reply; 0 if it does not, and then `count` is 0 |
-| `parts` | of a text at most 2, where 0 means that the chat is gone; of a map at most 3, where 0 means an empty map |
+| `parts` | of a page of text 1 or 2; of a map at most 3, where 0 means an empty map |
 
 A text is one length byte and that many bytes of UTF-8. The sender cuts longer text at a character boundary.
 
@@ -146,8 +147,13 @@ person. A chat that is gone keeps no number; a reply to it ends with "no target"
 A reply carries its text, whether the user typed it or chose it, and not its place in the list. What the user read on
 the watch is what is sent, even if the list of replies was changed on the phone in the meantime.
 
-The state of topic 2 is one CHAT for each chat, the newest first. The state of topic 4 is the parts of the text and
-then REPLIES. None is longer than the four messages that the SDK's incoming queue holds.
+The state of topic 2 is one CHAT for each chat on the page, the newest first: page 0 has the indexes 0 to 3, page 1
+those from 4 to 7. The state of topic 4 is the parts of one page of the text and then REPLIES. Page 0 has the newest
+messages, and within a page the oldest comes first. None is longer than the four messages that the SDK's incoming queue
+holds; that is why there are pages.
+
+If the page that the watch asked for does not exist, the phone sends the last one. The watch accepts another page than
+its own only if its own is past the end. Any other is an answer to what it showed before.
 
 ### Music
 

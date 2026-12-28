@@ -43,8 +43,8 @@ data class MapLine(val route: Boolean, val points: List<Point>) {
 /** The messages of protocol/README.md. */
 sealed interface Message {
     // watch to phone
-    /** [player] is only there with the topic MUSIC, and [chat], the number of a chat, with the topic CHAT. */
-    data class Sync(val topic: Topic, val chat: Int = 0, val player: PlayerId? = null) : Message
+    /** [player] is only there with the topic MUSIC, [chat], the number of a chat, with CHAT, and [page] with MESSAGES and CHAT. */
+    data class Sync(val topic: Topic, val chat: Int = 0, val player: PlayerId? = null, val page: Int = 0) : Message
     data class Command(val id: Int, val action: Action) : Message
     data object Ping : Message
 
@@ -62,7 +62,8 @@ sealed interface Message {
     data object NoChats : Message
     data class ChatLine(val index: Int, val count: Int, val chat: Int, val name: String, val preview: String) : Message
     data class ChatGone(val chat: Int) : Message
-    data class ChatText(val chat: Int, val part: Int, val parts: Int, val text: String) : Message
+    /** Page 0 has the newest messages. */
+    data class ChatText(val chat: Int, val page: Int, val pages: Int, val part: Int, val parts: Int, val text: String) : Message
     /** The answers to choose from; [open] is false for a chat that takes none at all. */
     data class Replies(val open: Boolean, val texts: List<String>) : Message
     data class Directions(
@@ -78,6 +79,7 @@ sealed interface Message {
                 byte(SYNC).byte(message.topic.code)
                 if (message.topic == Topic.MUSIC) byte(requireNotNull(message.player).code)
                 if (message.topic == Topic.CHAT) id(message.chat)
+                if (message.topic == Topic.CHAT || message.topic == Topic.MESSAGES) byte(message.page)
             }
             is Command -> byte(COMMAND).id(message.id).action(message.action)
             Ping -> byte(PING)
@@ -92,7 +94,7 @@ sealed interface Message {
             is ChatLine -> byte(CHAT).byte(message.index).byte(message.count).id(message.chat)
                 .text(message.name, NAME_MAX).text(message.preview, PREVIEW_MAX)
             is ChatGone -> byte(CHAT_TEXT).id(message.chat).byte(0).byte(0)
-            is ChatText -> byte(CHAT_TEXT).id(message.chat).byte(message.part).byte(message.parts).text(message.text, TEXT_MAX)
+            is ChatText -> byte(CHAT_TEXT).id(message.chat).byte(message.page).byte(message.pages).byte(message.part).byte(message.parts).text(message.text, TEXT_MAX)
             is Replies -> {
                 require(message.texts.size <= REPLIES_MAX && message.texts.none(String::isEmpty))
                 require(message.open || message.texts.isEmpty())
@@ -114,10 +116,12 @@ sealed interface Message {
     companion object {
         const val TITLE_MAX = 56
         const val ARTIST_MAX = 37
-        const val CHATS_MAX = 4
+        const val CHATS_MAX = 16
+        const val CHATS_ON_PAGE = 4
         const val NAME_MAX = 32
         const val PREVIEW_MAX = 64
         const val TEXT_MAX = 96
+        const val PAGES_MAX = 16
         const val PARTS_MAX = 2
         const val REPLIES_MAX = 4
         /** A reply, typed or chosen, and one of those to choose from. */
@@ -148,7 +152,8 @@ sealed interface Message {
                     val topic = reader.oneOf(Topic.entries, Topic::code)
                     when (topic) {
                         Topic.MUSIC -> Sync(topic, player = reader.player())
-                        Topic.CHAT -> Sync(topic, reader.id())
+                        Topic.MESSAGES -> Sync(topic, page = reader.byte())
+                        Topic.CHAT -> Sync(topic, reader.id(), page = reader.byte())
                         else -> Sync(topic)
                     }
                 }
@@ -168,8 +173,14 @@ sealed interface Message {
                 }
                 CHAT_TEXT -> {
                     val chat = reader.id()
-                    val (part, parts) = reader.place(PARTS_MAX)
-                    if (parts == 0) ChatGone(chat) else ChatText(chat, part, parts, reader.text(TEXT_MAX))
+                    val (page, pages) = reader.place(PAGES_MAX)
+                    if (pages == 0) {
+                        ChatGone(chat)
+                    } else {
+                        val (part, parts) = reader.place(PARTS_MAX)
+                        if (parts == 0) throw DecodeException(DecodeError.BAD_VALUE)
+                        ChatText(chat, page, pages, part, parts, reader.text(TEXT_MAX))
+                    }
                 }
                 DIRECTIONS -> Directions(
                     reader.oneOf(Progress.entries, Progress::code), reader.oneOf(Turn.entries, Turn::code),

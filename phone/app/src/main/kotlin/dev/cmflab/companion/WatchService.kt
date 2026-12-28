@@ -61,7 +61,7 @@ class WatchService : Service(), Transport.Listener, NotificationAccess.Observer 
     private lateinit var conversations: Conversations
     private lateinit var navigation: NavigationFeature
     private lateinit var locations: Locations
-    private var hasAccess = false
+    private var access: NotificationAccess? = null
 
     /** Main thread: whether Android was told that this service uses the position. */
     private var locating = false
@@ -81,7 +81,7 @@ class WatchService : Service(), Transport.Listener, NotificationAccess.Observer 
         val generation = store.generation
         session = store.pairing?.let { WatchSession(it, features(), SystemClock::elapsedRealtime) { id -> store.remember(generation, id) } }
         media = MediaSessions(this, store, handler, ::changed)
-        conversations = Conversations(this, ::changed)
+        conversations = Conversations(this, store::showMessages, ::changed)
         transport = createTransport(this, handler, store, this)
         showInForeground(ConnectionStatus.CONNECTING)
         handler.post(transport::start)
@@ -96,6 +96,7 @@ class WatchService : Service(), Transport.Listener, NotificationAccess.Observer 
             showInForeground(status.value)
             handler.post { navigation.go(destination, travel) }
         }
+        if (thread != null && intent?.action == MESSAGES) handler.post { conversations.reset(access?.present().orEmpty()) }
         return START_STICKY // without the trip, which is not stored anywhere
     }
 
@@ -108,7 +109,7 @@ class WatchService : Service(), Transport.Listener, NotificationAccess.Observer 
         NotificationAccess.ignore(this)
         thread?.let {
             handler.post {
-                if (hasAccess) media.stop()
+                if (access != null) media.stop()
                 locations.follow(false)
                 transport.stop()
                 it.quitSafely()
@@ -136,9 +137,9 @@ class WatchService : Service(), Transport.Listener, NotificationAccess.Observer 
 
     override fun onAccess(access: NotificationAccess?) {
         handler.post {
-            if (hasAccess) media.stop()
-            hasAccess = access != null
-            if (hasAccess) media.start()
+            if (this.access != null) media.stop()
+            this.access = access
+            if (access != null) media.start()
             conversations.reset(access?.present().orEmpty())
         }
     }
@@ -175,7 +176,7 @@ class WatchService : Service(), Transport.Listener, NotificationAccess.Observer 
     private fun features() = listOf(
         MusicFeature { media.players },
         navigation,
-        MessagesFeature(store::quickReplies) { if (store.showMessages) conversations.chats else emptyList() },
+        MessagesFeature(store::quickReplies) { conversations.chats },
     )
 
     private fun publish() {
@@ -214,6 +215,7 @@ class WatchService : Service(), Transport.Listener, NotificationAccess.Observer 
 
         private val currentTrip = MutableStateFlow<TripStatus?>(null)
         private const val TRIP = "trip"
+        private const val MESSAGES = "messages"
 
         val connection: StateFlow<ConnectionStatus> = status.asStateFlow()
         val trip: StateFlow<TripStatus?> = currentTrip.asStateFlow()
@@ -229,6 +231,12 @@ class WatchService : Service(), Transport.Listener, NotificationAccess.Observer 
 
         fun endTrip(context: Context) {
             context.startService(Intent(context, WatchService::class.java).setAction(TRIP))
+        }
+
+        /** After the user turned the messages on or off: off also forgets them. To be called while the companion is on the screen. */
+        fun messagesChanged(context: Context) {
+            if (status.value == ConnectionStatus.OFF) return // nothing is remembered without the service
+            context.startService(Intent(context, WatchService::class.java).setAction(MESSAGES))
         }
 
         private fun readTrip(intent: Intent): Pair<Destination?, Travel> {

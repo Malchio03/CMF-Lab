@@ -39,12 +39,14 @@ pub const TAG_LEN: usize = 16;
 pub const PLAIN_MAX: usize = MAX_LEN - HEADER_LEN - TAG_LEN;
 pub const TITLE_MAX: usize = 56;
 pub const ARTIST_MAX: usize = 37;
-/// How many chats the phone lists.
-pub const CHATS_MAX: usize = 4;
+/// How many chats the phone lists, and how many of them at a time.
+pub const CHATS_MAX: usize = 16;
+pub const CHATS_ON_PAGE: usize = 4;
 pub const NAME_MAX: usize = 32;
 pub const PREVIEW_MAX: usize = 64;
-/// The text of a chat comes in at most [`PARTS_MAX`] parts of this length.
+/// The text of a chat has at most [`PAGES_MAX`] pages, and a page comes in at most [`PARTS_MAX`] parts of this length.
 pub const TEXT_MAX: usize = 96;
+pub const PAGES_MAX: usize = 16;
 pub const PARTS_MAX: usize = 2;
 pub const REPLIES_MAX: usize = 4;
 /// A reply, typed or chosen.

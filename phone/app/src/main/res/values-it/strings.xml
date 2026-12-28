@@ -31,7 +31,7 @@
     <string name="access_open">Apri le impostazioni</string>
 
     <string name="messages_title">Messaggi</string>
-    <string name="messages_explanation">Mostra i messaggi di WhatsApp sull\'orologio. Viaggiano cifrati e restano solo finché l\'app è aperta.</string>
+    <string name="messages_explanation">Mostra i messaggi di WhatsApp sull\'orologio. Viaggiano cifrati. Il telefono ricorda le chat recenti per un giorno, anche dopo che le hai lette, ma solo finché il collegamento è attivo e mai su disco. Se spegni l\'interruttore le dimentica.</string>
     <string name="messages_replies">Risposte da scegliere sull\'orologio:</string>
     <string-array name="quick_replies">
         <item>Sì</item>

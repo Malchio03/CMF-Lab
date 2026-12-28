@@ -3,18 +3,20 @@
 use crate::glyphs::BODY;
 use crate::link::{Link, Notice, Status};
 use crate::paint::Ink;
-use crate::ui::{ACCENT, Area, BACKGROUND, Look, MUTED, TEXT, WARNING, clear, header, line};
+use crate::ui::{ACCENT, Area, BACKGROUND, Label, Look, MUTED, TEXT, WARNING, clear, header, line, number};
 use crate::words;
 use cmf_wp2_ui::{C, Rgb, Surface};
 use cmflab_protocol::{
-    AckResult, Action, CHATS_MAX, Message, NAME_MAX, PARTS_MAX, PREVIEW_MAX, QUICK_REPLY_MAX, REPLIES_MAX, TEXT_MAX,
-    Text,
+    AckResult, Action, CHATS_ON_PAGE, Message, NAME_MAX, PARTS_MAX, PREVIEW_MAX, QUICK_REPLY_MAX, REPLIES_MAX,
+    TEXT_MAX, Text, Topic,
 };
 
 /// What the phone told about the chats.
 pub struct Chats {
-    lines: [Line; CHATS_MAX],
+    /// One page of the list.
+    lines: [Line; CHATS_ON_PAGE],
     count: usize,
+    pages: Pages,
     /// Whether the list has arrived: an empty list and no list yet look different.
     known: bool,
     open: Open,
@@ -35,7 +37,34 @@ struct Line {
 struct Open {
     chat: u16,
     name: Text<NAME_MAX>,
+    pages: Pages,
     text: Text<{ TEXT_MAX * PARTS_MAX }>,
+}
+
+/// Where the user is in something that does not fit on the screen.
+#[derive(Clone, Copy)]
+struct Pages {
+    /// The one that the user wants to see. Page 0 is the newest.
+    wanted: u8,
+    count: u8,
+}
+
+impl Pages {
+    const FIRST: Pages = Pages { wanted: 0, count: 1 };
+
+    fn turn(&mut self, pages: i32) -> bool {
+        let wanted = (i32::from(self.wanted) + pages).clamp(0, i32::from(self.count) - 1) as u8;
+        core::mem::replace(&mut self.wanted, wanted) != wanted
+    }
+
+    /// Whether this page is to be shown. Another one than the wanted is late, unless the wanted one is gone.
+    fn accept(&mut self, page: u8, count: u8) -> bool {
+        if page != self.wanted && self.wanted < count {
+            return false;
+        }
+        *self = Pages { wanted: page, count };
+        true
+    }
 }
 
 /// What a message changed.
@@ -51,10 +80,11 @@ impl Chats {
     pub const fn new() -> Self {
         const LINE: Line = Line { chat: 0, name: Text::new(), preview: Text::new() };
         Chats {
-            lines: [LINE; CHATS_MAX],
+            lines: [LINE; CHATS_ON_PAGE],
             count: 0,
+            pages: Pages::FIRST,
             known: false,
-            open: Open { chat: 0, name: Text::new(), text: Text::new() },
+            open: Open { chat: 0, name: Text::new(), pages: Pages::FIRST, text: Text::new() },
             replies: [Text::new(); REPLIES_MAX],
             reply_count: 0,
             takes_reply: false,
@@ -63,16 +93,23 @@ impl Chats {
 
     pub fn take(&mut self, message: &Message) -> Change {
         match *message {
-            Message::NoChats => (self.count, self.known) = (0, true),
+            Message::NoChats => (self.count, self.known, self.pages) = (0, true, Pages::FIRST),
             Message::Chat(line) => {
-                let index = usize::from(line.index);
-                let Some(place) = self.lines.get_mut(index) else { return Change::Nothing };
+                const ON_PAGE: u8 = CHATS_ON_PAGE as u8;
+                if !self.pages.accept(line.index / ON_PAGE, line.count.div_ceil(ON_PAGE)) {
+                    return Change::Nothing;
+                }
+                let index = usize::from(line.index % ON_PAGE);
+                let place = &mut self.lines[index];
                 *place = Line { chat: line.chat, name: Text::of(line.name), preview: Text::of(line.preview) };
                 // the lines come in order; until the last one is here, the list ends at the newest
                 (self.count, self.known) = (index + 1, true);
             }
             Message::ChatGone { chat } if chat == self.open.chat => return Change::Gone,
-            Message::ChatText { chat, part, text, .. } if chat == self.open.chat => {
+            Message::ChatText { chat, page, pages, part, text, .. } if chat == self.open.chat => {
+                if !self.open.pages.accept(page, pages) {
+                    return Change::Nothing;
+                }
                 if part == 0 {
                     self.open.text = Text::new();
                 }
@@ -93,8 +130,38 @@ impl Chats {
     /// Opens a chat from the list. Its text comes from the phone.
     pub fn open(&mut self, chat: u16) {
         let name = self.lines().iter().find(|line| line.chat == chat).map(|line| line.name);
-        self.open = Open { chat, name: name.unwrap_or_default(), text: Text::new() };
+        self.open = Open { chat, name: name.unwrap_or_default(), pages: Pages::FIRST, text: Text::new() };
         (self.reply_count, self.takes_reply) = (0, false);
+    }
+
+    /// The list begins at the newest chat again.
+    pub fn rewind(&mut self) {
+        self.pages.wanted = 0;
+    }
+
+    /// Down the list, towards older chats.
+    pub fn turn_list(&mut self, clicks: i32) -> bool {
+        self.pages.turn(clicks)
+    }
+
+    /// Down the text, towards newer messages.
+    pub fn turn_text(&mut self, clicks: i32) -> bool {
+        self.open.pages.turn(-clicks)
+    }
+
+    /// Back to the newest messages, which a reply answers.
+    pub fn show_newest(&mut self) {
+        if core::mem::take(&mut self.open.pages.wanted) != 0 {
+            self.open.text = Text::new(); // an old message must not look like the one that is answered
+        }
+    }
+
+    pub fn list_topic(&self) -> Topic {
+        Topic::Messages { page: self.pages.wanted }
+    }
+
+    pub fn chat_topic(&self) -> Topic {
+        Topic::Chat { chat: self.open.chat, page: self.open.pages.wanted }
     }
 
     /// The name of the open chat.
@@ -118,11 +185,6 @@ impl Chats {
     /// The last line of the open chat: what a reply answers.
     pub fn question(&self) -> &str {
         self.open.text.as_str().rsplit('\n').next().unwrap_or_default()
-    }
-
-    /// The number of the open chat.
-    pub fn current(&self) -> u16 {
-        self.open.chat
     }
 
     /// The reply for the open chat, as the user reads it.
@@ -187,6 +249,18 @@ const TEXT_Y: i32 = 88;
 const TEXT_W: i32 = 330;
 const NOTICE_Y: i32 = 340;
 const LIST_NOTICE_Y: i32 = 406;
+const PAGE_Y: i32 = 436;
+
+/// "2/5", if there is more than one page.
+fn draw_page(s: &mut impl Surface, page: u8, count: u8) {
+    if count > 1 {
+        let mut text = Label::new();
+        number(&mut text, page.into());
+        text.push("/");
+        number(&mut text, count.into());
+        line(s, PAGE_Y, text.as_str(), 100, MUTED);
+    }
+}
 
 pub fn draw_list(s: &mut impl Surface, link: &Link, chats: &Chats, pressed: Option<u16>) {
     clear(s);
@@ -204,6 +278,7 @@ pub fn draw_list(s: &mut impl Surface, link: &Link, chats: &Chats, pressed: Opti
     if let Some((notice, colour)) = failure(link) {
         line(s, LIST_NOTICE_Y, notice, 280, colour);
     }
+    draw_page(s, chats.pages.wanted + 1, chats.pages.count);
 }
 
 pub fn draw_chat(s: &mut impl Surface, link: &Link, chats: &Chats, pressed: Option<Way>) {
@@ -214,7 +289,7 @@ pub fn draw_chat(s: &mut impl Surface, link: &Link, chats: &Chats, pressed: Opti
     for (row, text) in lines[..count].iter().enumerate() {
         BODY.fitted(s, C - TEXT_W / 2, TEXT_Y + LINE_H * row as i32, text, TEXT_W, Ink(TEXT, BACKGROUND));
     }
-    let about = |action: &Action| matches!(action, Action::Reply { chat, .. } if *chat == chats.current());
+    let about = |action: &Action| matches!(action, Action::Reply { chat, .. } if *chat == chats.open.chat);
     if let Some((notice, colour)) = link.notice(about).map(in_words).or_else(|| failure(link)) {
         line(s, NOTICE_Y, notice, 300, colour);
     }
@@ -226,6 +301,9 @@ pub fn draw_chat(s: &mut impl Surface, link: &Link, chats: &Chats, pressed: Opti
         let look = if link.status() == Status::Ready { look } else { Look::Off };
         area.pill(s, label, look, pressed == Some(way));
     }
+    // the last page is the newest: the text reads downwards
+    let Pages { wanted, count } = chats.open.pages;
+    draw_page(s, count - wanted, count);
 }
 
 /// Whatever the user looks at by then, they must hear that a reply did not arrive.
@@ -272,13 +350,13 @@ pub(crate) mod tests {
         let mut chats = Chats::new();
         let (name, preview) = ("W".repeat(NAME_MAX), "W".repeat(PREVIEW_MAX));
         for index in 0..4 {
-            let line = ChatLine { index, count: 4, chat: 10 + u16::from(index), name: &name, preview: &preview };
+            let line = ChatLine { index, count: 16, chat: 10 + u16::from(index), name: &name, preview: &preview };
             assert_eq!(chats.take(&Message::Chat(line)), Change::Content);
         }
         chats.open(10);
         let text = "W".repeat(TEXT_MAX);
         for part in 0..2 {
-            chats.take(&Message::ChatText { chat: 10, part, parts: 2, text: &text });
+            chats.take(&Message::ChatText { chat: 10, page: 0, pages: 16, part, parts: 2, text: &text });
         }
         chats.take(&Message::Replies(Replies::new(&["WWWWWWWWWWWWWWWWWWWWWWWW"; 4])));
         chats
@@ -308,7 +386,14 @@ pub(crate) mod tests {
     #[test]
     fn a_reply_answers_the_last_line() {
         let mut chats = full();
-        chats.take(&Message::ChatText { chat: 10, part: 0, parts: 1, text: "Ada: chi porta il dolce?\nUgo: io" });
+        chats.take(&Message::ChatText {
+            chat: 10,
+            page: 0,
+            pages: 1,
+            part: 0,
+            parts: 1,
+            text: "Ada: chi porta il dolce?\nUgo: io",
+        });
         assert_eq!(chats.question(), "Ugo: io");
     }
 
@@ -316,12 +401,12 @@ pub(crate) mod tests {
     fn of_many_messages_the_newest_are_shown() {
         let mut chats = full();
         let text = "Ciao\nCi sei?\nOh\nEhi\nAllora\nDai\nUffa\nBeh\nMah\nBoh\nOk\nVengo a prenderti alle otto?";
-        chats.take(&Message::ChatText { chat: 10, part: 0, parts: 1, text });
+        chats.take(&Message::ChatText { chat: 10, page: 0, pages: 1, part: 0, parts: 1, text });
         let mut lines = [""; LINES + 1];
         let count = chats.newest(&mut lines);
         assert_eq!((count, lines[0], lines[LINES - 1]), (LINES, "Ehi", "Vengo a prenderti alle otto?"));
         let mut lines = [""; LINES + 1];
-        chats.take(&Message::ChatText { chat: 10, part: 0, parts: 1, text: "Ciao" });
+        chats.take(&Message::ChatText { chat: 10, page: 0, pages: 1, part: 0, parts: 1, text: "Ciao" });
         assert_eq!(chats.newest(&mut lines), 1);
     }
 
@@ -353,9 +438,54 @@ pub(crate) mod tests {
     fn text_for_another_chat_is_not_shown() {
         let mut chats = full();
         chats.open(11);
-        assert_eq!(chats.take(&Message::ChatText { chat: 10, part: 0, parts: 1, text: "late" }), Change::Nothing);
+        assert_eq!(
+            chats.take(&Message::ChatText { chat: 10, page: 0, pages: 1, part: 0, parts: 1, text: "late" }),
+            Change::Nothing
+        );
         assert_eq!(chats.take(&Message::ChatGone { chat: 10 }), Change::Nothing);
         assert_eq!(chats.open.text.as_str(), "");
         assert_eq!(chats.take(&Message::ChatGone { chat: 11 }), Change::Gone);
+    }
+
+    #[test]
+    fn a_page_that_comes_late_is_not_shown_unless_the_wanted_one_is_gone() {
+        let mut chats = full();
+        assert!(!chats.turn_list(-1));
+        assert!(chats.turn_list(2));
+        assert_eq!(chats.list_topic(), Topic::Messages { page: 2 });
+        let line = |index, count| Message::Chat(ChatLine { index, count, chat: 50, name: "Zoë", preview: "Sì" });
+        assert_eq!(chats.take(&line(0, 16)), Change::Nothing);
+        assert_eq!(chats.take(&line(8, 16)), Change::Content);
+        assert_eq!(chats.chat_at(C, row_area(0).y), Some(50));
+        // the list got shorter
+        assert_eq!(chats.take(&line(4, 6)), Change::Content);
+        assert_eq!(chats.list_topic(), Topic::Messages { page: 1 });
+        assert!(!chats.turn_list(5));
+        chats.rewind();
+        assert_eq!(chats.list_topic(), Topic::Messages { page: 0 });
+    }
+
+    #[test]
+    fn the_text_turns_upwards_to_older_messages() {
+        let mut chats = full();
+        assert!(!chats.turn_text(1), "the newest are shown first");
+        assert!(chats.turn_text(-1));
+        assert_eq!(chats.chat_topic(), Topic::Chat { chat: 10, page: 1 });
+        let page = |page, text| Message::ChatText { chat: 10, page, pages: 3, part: 0, parts: 1, text };
+        assert_eq!(chats.take(&page(0, "late")), Change::Nothing);
+        assert_eq!(chats.take(&page(1, "older")), Change::Content);
+        assert_eq!(chats.open.text.as_str(), "older");
+        chats.open(10);
+        assert_eq!(chats.chat_topic(), Topic::Chat { chat: 10, page: 0 });
+    }
+
+    /// The phone fills a page with 9 lines of 19 characters: core/TextPages.kt.
+    #[test]
+    fn a_page_from_the_phone_fits_without_losing_a_line() {
+        let sentence = "QUANDO ARRIVI DAVANTI AL CINEMA MANDAMI UN MESSAGGIO COSÌ SCENDO SUBITO E ANDIAMO INSIEME A PRENDERE \
+                        GLI ALTRI, MA RICORDATI DI PORTARE I BIGLIETTI PERCHÉ IO NON LI HO";
+        let page: String = sentence.chars().take(9 * 19).collect();
+        let mut lines = [""; LINES + 1];
+        assert!(BODY.wrap(&page, TEXT_W, &mut lines) <= LINES);
     }
 }
