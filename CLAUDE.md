@@ -66,6 +66,13 @@ The study book is `~/Desktop/CMF-Lab-guide/CMF-Lab-libro.pdf`: guide 0 (theory) 
    It proves little about a watch: the SDK says of `stub-v32` "tested in the emulator only, not on a watch" (its PR 99), and two
    other builds failed on the author's watch first, while the emulator showed the cause only afterwards (its PRs 70 and 124). The bootloader's last
    write was not tested, because the emulator has no real bootloader. Decide on a version that ran on a Watch Pro 2 first.
+   `stub-v19` on 2026-12-28: somebody updated a real Watch Pro 2 from `stub-v11` to it and it started (comment on the SDK's PR 75);
+   nobody is known to have gone there straight from stock. Built from its tag, because it is no longer published (48 is, marked
+   "emulator"). In the emulator it passed what `stub-v32` did: the update from stock with cuts at 5 to 99 %, 30 starts, 24 starts
+   after 48 cuts, battery, cuts while installing and in the app, `e2e-firmware` with both phones, and the way back to stock. It has
+   no crash guard (that came with 28): a CPU fault in an app restarts the watch. Files in `~/cmf-emulator/v19/files`, used by
+   `orologio.sh`; `orologio-32.sh` is the old one. The owner said on 2026-12-28 to try it on the watch if all this passes. That
+   is not yet the yes for a step that writes: ask for each one.
 4. Before anybody else gets the apps: the rules for the logos, and the notices of the libraries that are built in.
 
 ## Decisions that are easy to forget

@@ -60,6 +60,9 @@ source: the update from stock is accepted, and `scripts/e2e-firmware` passes wit
 stock watch, without the SDK's firmware, the companion stops with `UNSUPPORTED`, leaves the link, and the watch keeps running
 (`--stock` after the port).
 
+`stub-v19` with the loader of the same day passed as well, on 2026-12-28, together with the update back to stock. The measure of the
+stack needs the addresses of the loader that is installed, so build that one too.
+
 In the full images only `TEMP.bin` (the program) differs from the vendor's file. The vendor's file, unpacked and packed again
 with the SDK's functions, is identical to the original.
 
