@@ -42,6 +42,13 @@ class NotificationAccess : NotificationListenerService() {
         emptyList()
     }
 
+    /** What the app that posted it calls the conversation, if it told Android. */
+    fun conversationName(key: String): String? {
+        val ranking = Ranking()
+        if (currentRanking?.getRanking(key, ranking) != true) return null
+        return ranking.conversationShortcutInfo?.run { longLabel ?: shortLabel }?.toString()?.takeIf(String::isNotBlank)
+    }
+
     override fun onDestroy() {
         lost()
         super.onDestroy()

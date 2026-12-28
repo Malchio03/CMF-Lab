@@ -38,6 +38,7 @@ SCENARIOS = {
         ["directions underway", "map", "directions off_route", "directions arrived", "directions idle"],
     ),
 }
+CHATS = {"Zoë B.", "Ada"}    # in MessagesTest
 KINDS = {
     cmflab.ACK: "ack", cmflab.PONG: "pong", cmflab.PLAYER: "player", cmflab.CHAT: "chat", cmflab.CHAT_TEXT: "chat text",
     cmflab.REPLIES: "replies", cmflab.DIRECTIONS: "directions", cmflab.MAP: "map",
@@ -49,7 +50,7 @@ class Listener:
 
     def __init__(self):
         self.key = cmflab.pairing_key(CODE)
-        self.hello, self.channel, self.said = None, None, []
+        self.hello, self.channel, self.said, self.names = None, None, [], set()
 
     def hear(self, frame):
         if cmflab.read_hello(self.key, frame):
@@ -61,6 +62,8 @@ class Listener:
             kind = KINDS[plain[0]]
             state = next((f" {name}" for name, code in cmflab.NAVIGATION.items() if code == plain[1]), "") if kind == "directions" else ""
             self.said.append(kind + state)
+            if kind == "chat" and plain[2]:
+                self.names.add(plain[6:6 + plain[5]].decode())
 
     def said_in_order(self, expected):
         said = iter(self.said)
@@ -112,6 +115,9 @@ def run_scenario(name, script, expected):
             passed = instrument("-e", "class", f"{PACKAGE}.{name}", "-e", "simulator", address, "-e", "code", CODE)
             if not listener.said_in_order(expected):
                 print(f"{name}: expected {expected}, the phone said {listener.said}")
+                return False
+            if name == "MessagesTest" and listener.names != CHATS:
+                print(f"{name}: the chats are called {listener.names}, not {CHATS}")
                 return False
             return passed
         finally:

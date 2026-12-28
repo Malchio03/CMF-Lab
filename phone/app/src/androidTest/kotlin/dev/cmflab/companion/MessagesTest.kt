@@ -11,6 +11,8 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.ShortcutInfo
+import android.content.pm.ShortcutManager
 import android.graphics.drawable.Icon
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
@@ -32,6 +34,7 @@ class MessagesTest : WatchTest() {
 
     override fun clean() {
         notifications.cancelAll()
+        context.getSystemService(ShortcutManager::class.java).removeAllDynamicShortcuts()
         context.unregisterReceiver(messenger)
     }
 
@@ -44,9 +47,13 @@ class MessagesTest : WatchTest() {
             showMessages = true
             quickReplies = listOf("Yes", "No", "Più tardi", "Bye")
         }
-        post(1, "Zoë", "Ci vediamo lì?")
+        // scripts/e2e-android checks the names that the watch gets: this one is only in the shortcut
+        val shortcut = ShortcutInfo.Builder(context, "chat-1").setShortLabel("Zoë B.").setLongLived(true)
+            .setIntent(Intent(Intent.ACTION_VIEW).setPackage(context.packageName)).build()
+        context.getSystemService(ShortcutManager::class.java).pushDynamicShortcut(shortcut)
+        post(1, "Zoë", "Ci vediamo lì?", shortcut = shortcut.id)
         Thread.sleep(50) // so that their order is certain
-        post(2, "Ada", "Hai le chiavi?", "Rispondi!")
+        post(2, "Ada", "Hai le chiavi?", "$OWN Sì") // Android then puts "Me" in the title
         allowNotificationAccess()
         WatchService.startIfWanted(context)
         waitUntil("two replies") { replies.size >= 2 }
@@ -55,20 +62,25 @@ class MessagesTest : WatchTest() {
     }
 
     /** The way messengers do it: MessagingStyle and a button with a text field. */
-    private fun post(id: Int, sender: String, vararg texts: String) {
+    private fun post(id: Int, sender: String, vararg texts: String, shortcut: String? = null) {
         val intent = Intent(ACTION).setPackage(context.packageName).putExtra("to", sender)
         val pending = PendingIntent.getBroadcast(context, id, intent, PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val button = Notification.Action.Builder(Icon.createWithResource(context, R.drawable.ic_watch), "Reply", pending)
             .addRemoteInput(RemoteInput.Builder("text").setLabel("Reply").build()).build()
         val style = Notification.MessagingStyle(Person.Builder().setName("Me").build())
-        texts.forEach { style.addMessage(it, System.currentTimeMillis(), Person.Builder().setName(sender).build()) }
+        texts.forEach { text ->
+            val person = if (text.startsWith(OWN)) null else Person.Builder().setName(sender).build()
+            style.addMessage(text.removePrefix(OWN).trim(), System.currentTimeMillis(), person)
+        }
         notifications.notify(
             sender, id,
-            Notification.Builder(context, "chats").setSmallIcon(R.drawable.ic_watch).setStyle(style).addAction(button).build(),
+            Notification.Builder(context, "chats").setSmallIcon(R.drawable.ic_watch).setStyle(style).addAction(button)
+                .setShortcutId(shortcut).build(),
         )
     }
 
     private companion object {
+        const val OWN = "me:"
         const val ACTION = "dev.cmflab.companion.TEST_REPLY"
     }
 }

@@ -62,6 +62,10 @@ Read `README.md`, `docs/architecture.md` and `protocol/README.md` first. This fi
 - Chats stay after they were read (`RecentChats`, asked for by the owner on 2026-12-28): in memory only, for a day. The
   whole WhatsApp history is out of reach with supported interfaces. Whether WhatsApp accepts a reply to a read chat has
   to be tried on the phone; it could also swallow one without an error, and the watch would say "handed over".
+- The title of a WhatsApp notification names who wrote last, also "You": never use it as the name of a chat. The name
+  comes from the conversation's shortcut, then from the other person (seen on the owner's phone on 2026-12-28).
+- The owner would like the whole list of chats, as in WhatsApp. No supported interface has it: the shortcuts are for the
+  default launcher only, and linking an unofficial client breaks WhatsApp's terms. Told on 2026-12-28.
 - SYNC for chats has a page. This changed messages without a new protocol version, because nobody else has the apps: the
   companion and the watch app must come from the same commit.
 - `TextPages` (phone) assumes 9 lines of 19 characters on the watch; a test in `chats.rs` checks it with the real font.

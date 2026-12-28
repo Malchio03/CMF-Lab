@@ -81,7 +81,7 @@ class WatchService : Service(), Transport.Listener, NotificationAccess.Observer 
         val generation = store.generation
         session = store.pairing?.let { WatchSession(it, features(), SystemClock::elapsedRealtime) { id -> store.remember(generation, id) } }
         media = MediaSessions(this, store, handler, ::changed)
-        conversations = Conversations(this, store::showMessages, ::changed)
+        conversations = Conversations(this, store::showMessages, { access?.conversationName(it) }, ::changed)
         transport = createTransport(this, handler, store, this)
         showInForeground(ConnectionStatus.CONNECTING)
         handler.post(transport::start)

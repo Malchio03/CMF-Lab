@@ -23,15 +23,15 @@ class RecentChats(private val clock: () -> Long) {
             return chats.toList()
         }
 
-    /** [notification] tells the notifications of the phone apart, [key] the chats. */
-    fun posted(key: String, notification: String, name: String, time: Long, messages: List<ChatMessage>, button: ReplyButton?) {
+    /** [notification] tells the notifications of the phone apart, [key] the chats. Without a [name] the last one stays. */
+    fun posted(key: String, notification: String, name: String?, time: Long, messages: List<ChatMessage>, button: ReplyButton?) {
         // A messenger can use one notification for one person after the other.
         chats.forEach { if (it.notification == notification) it.notification = null }
         // It can also use one button again. Android then changes what the old one does: it would answer in the new chat.
         chats.forEach { if (button != null && it.key != key && it.button?.identity == button.identity) it.button = null }
         val chat = chats.find { it.key == key } ?: Recent(key).also(chats::add)
         chat.notification = notification
-        chat.name = name
+        if (name != null) chat.name = name
         chat.time = time
         chat.button = button
         chat.take(messages)
@@ -59,7 +59,7 @@ class RecentChats(private val clock: () -> Long) {
         var button: ReplyButton? = null
         private var known = emptyList<ChatMessage>()
 
-        override var name = ""
+        override var name = "?"
         override val messages get() = known.map(ChatMessage::text)
         override val canReply get() = button != null
 

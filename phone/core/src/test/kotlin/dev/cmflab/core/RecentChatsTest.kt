@@ -54,6 +54,15 @@ class RecentChatsTest {
     }
 
     @Test
+    fun `a notification that names nobody does not rename the chat`() {
+        post("Ada", said("one"))
+        recent.posted("Ada", "Ada", null, now, listOf(said("› Ok")), button("Ada"))
+        assertEquals(listOf("Ada"), recent.all.map(Chat::name))
+        recent.posted("new", "new", null, now, listOf(said("› Ok")), null)
+        assertTrue(recent.all.any { it.name == "?" })
+    }
+
+    @Test
     fun `a reply that failed is not shown as sent`() {
         post("Ada", said("one"), button = ReplyButton("gone") { AckResult.FAILED })
         assertEquals(AckResult.FAILED, chat("Ada").reply("Ok"))

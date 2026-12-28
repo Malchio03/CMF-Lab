@@ -21,7 +21,13 @@ import dev.cmflab.core.ReplyButton
  *
  * While [wanted] is false nothing is kept.
  */
-class Conversations(private val context: Context, private val wanted: () -> Boolean, private val onChange: () -> Unit) {
+class Conversations(
+    private val context: Context,
+    private val wanted: () -> Boolean,
+    /** The messenger's name for the chat behind a notification, by the notification's key. */
+    private val label: (String) -> String?,
+    private val onChange: () -> Unit,
+) {
     private val recent = RecentChats(System::currentTimeMillis)
 
     /** The newest first. */
@@ -47,18 +53,23 @@ class Conversations(private val context: Context, private val wanted: () -> Bool
         if (posted.packageName !in messengers || notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return false
         val style = MessagingStyle.extractMessagingStyleFromNotification(notification) ?: return false
         if (!wanted()) return false
-        val name = (style.conversationTitle ?: notification.extras.getCharSequence(Notification.EXTRA_TITLE) ?: "?").toString()
+        val name = label(posted.key) ?: (style.conversationTitle ?: other(style))?.toString()
         // The shortcut is the messenger's own name for the chat. Without one, only the same notification is the same chat.
-        val chat = notification.shortcutId?.let { "${posted.user}\n${posted.packageName}\n$it" } ?: "${posted.key}\n$name"
+        val chat = notification.shortcutId?.let { "${posted.user}\n${posted.packageName}\n$it" } ?: "${posted.key}\n${name.orEmpty()}"
         recent.posted(chat, posted.key, name, posted.postTime, messages(style), replyButton(notification))
         return true
+    }
+
+    /** The other person in a chat of two. The title is no help: it names who wrote last, and that can be the user. */
+    private fun other(style: MessagingStyle) = style.messages.asReversed().firstNotNullOfOrNull { message ->
+        message.person?.name?.takeIf { it.toString() != style.user.name?.toString() }
     }
 
     private fun messages(style: MessagingStyle) = style.messages.mapNotNull { message ->
         val sender = message.person?.name
         val text = message.text?.toString() ?: return@mapNotNull null
         val line = when {
-            sender == null || sender == style.user.name -> RecentChats.OWN_MARK + text
+            sender == null || sender.toString() == style.user.name?.toString() -> RecentChats.OWN_MARK + text
             style.isGroupConversation -> "$sender: $text"
             else -> text
         }
