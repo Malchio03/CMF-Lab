@@ -5,11 +5,12 @@ Independent apps for the CMF Watch Pro 2, with an Android companion to connect t
 > CMF Lab is a community project. It is not affiliated with, endorsed by or supported by Nothing Technology or CMF.
 > Product names belong to their owners.
 
-**Status: paused on 2026-12-28, with everything planned built.** The watch app runs in a simulator on a computer, and on the
-watch's firmware in an emulator ([docs/firmware-emulator.md](docs/firmware-emulator.md)). It has never been installed on a
-watch, because that needs a modified firmware and no way back from a bad one is proven.
-The Android companion runs on a phone. It was tried with the simulated watch over a cable, and over Bluetooth with the
-emulated one. What works today with a watch as it was bought are the turns of Google Maps as notifications.
+**Status: everything planned is built, and since 2026-12-28 it runs on one real watch and phone.** That is a CMF Watch Pro 2
+with the SDK's modified firmware (`stub-v19`), and a Nothing phone. How it does over days, and its battery, are not known yet.
+The app needs that firmware, and no way back is proven for a watch that does not start after the update: do not try it on a
+watch you cannot lose. The automatic tests use a simulator, and the firmware in an emulator
+([docs/firmware-emulator.md](docs/firmware-emulator.md)).
+With a watch as it was bought, the turns of Google Maps work as notifications.
 
 | Part | What it is | State |
 |---|---|---|

@@ -6,7 +6,7 @@ Read `README.md`, `docs/architecture.md` and `protocol/README.md` first. This fi
 
 - Talk to the owner in Italian. Code, comments, commits and documentation in the repository are in English.
 - The owner's watch runs the SDK's firmware `stub-v19` since 2026-12-28 21:27. The owner first decided not to risk it, then said
-  yes to that one step after the risks were told. The loader and CMF Lab are not on it. Every further step that writes to the
+  yes to that one step after the risks were told. The loader (2026-12-19) and CMF Lab followed the same day, and the phone is paired. Every further step that writes to the
   watch (loader, app, another firmware, back to stock) needs its own explicit yes. The owner runs these steps in the Mac's
   Terminal (`~/cmf-emulator/orologio.sh`): macOS keeps Bluetooth from the Claude app.
 - Ask before destructive operations, force pushes, releases or changes of visibility. The repository stays private.
@@ -73,8 +73,9 @@ The study book is `~/Desktop/CMF-Lab-guide/CMF-Lab-libro.pdf`: guide 0 (theory) 
    after 48 cuts, battery, cuts while installing and in the app, `e2e-firmware` with both phones, and the way back to stock. It has
    no crash guard (that came with 28): a CPU fault in an app restarts the watch. Files in `~/cmf-emulator/v19/files`, used by
    `orologio.sh`; `orologio-32.sh` is the old one. On 2026-12-28 it went onto the owner's watch straight from stock: 1.65 MB in 80 s, accepted (`0xa041 01`), restarted by itself.
-   The owner reports the version ends in `-fmc` and touch and crown work. Open: Nothing X, the battery, a day of normal use.
-   Next, each with its own yes: the loader, then CMF Lab.
+   The owner reports the version ends in `-fmc` and touch and crown work. Then the loader and CMF Lab went on, the phone was
+   paired over Bluetooth, and the owner says "everything works", without details. So ask before calling one of these done: the
+   flicker of the map, the direction of the crown for the volume, replies to read chats, next to Nothing X, battery, a day of use.
 4. Before anybody else gets the apps: the rules for the logos, and the notices of the libraries that are built in.
 
 ## Decisions that are easy to forget
