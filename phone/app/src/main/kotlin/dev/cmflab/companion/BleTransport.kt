@@ -106,6 +106,13 @@ class BleTransport(
         handler.postDelayed(reconnect, RECONNECT_MS)
     }
 
+    /** There is nothing to say to such a watch, so its link is left to the manufacturer's app. Only a new start tries again. */
+    private fun leave() {
+        Log.i(TAG, "the watch does not run community firmware")
+        close()
+        listener.onState(LinkState.UNSUPPORTED)
+    }
+
     private val callback = object : BluetoothGattCallback() {
         override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
             if (gatt != this@BleTransport.gatt) return
@@ -123,9 +130,13 @@ class BleTransport(
 
         override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
             if (gatt != this@BleTransport.gatt || ready) return
+            if (status != BluetoothGatt.GATT_SUCCESS) { // says nothing about the watch
+                startAgain("its services could not be read, status $status")
+                return
+            }
             val wanted = listOf(SHELL_NOTIFY, COMMAND_NOTIFY).map { gatt.find(it) }
-            if (status != BluetoothGatt.GATT_SUCCESS || wanted.any { it == null } || gatt.find(COMMAND_WRITE) == null) {
-                listener.onState(LinkState.UNSUPPORTED)
+            if (wanted.any { it == null } || gatt.find(COMMAND_WRITE) == null) {
+                leave()
                 return
             }
             ready = true
@@ -172,7 +183,7 @@ class BleTransport(
                 is HostStep.LearnedKey -> store.transportKey = step.key
                 is HostStep.Received -> listener.onFrame(step.message)
                 HostStep.Ready -> listener.onState(LinkState.LINKED)
-                HostStep.Unsupported -> listener.onState(LinkState.UNSUPPORTED)
+                HostStep.Unsupported -> leave()
             }
         }
         handler.removeCallbacks(tick)

@@ -3,6 +3,7 @@
 
     scripts/package && scripts/e2e-firmware <folder>              # a fake phone behind the SDK's bridge
     scripts/e2e-firmware <folder> --android <port>                # the companion on an Android emulator
+    scripts/e2e-firmware <folder> --android <port> --stock        # the same with a watch as it was bought
 
 With --android both emulators are on one virtual radio: start the Android one with
 `-netsim-args "--hci-port <port> --no-shutdown"` and build the two APKs. The companion there is replaced, never one on a phone.
@@ -25,6 +26,7 @@ import time
 HERE = pathlib.Path(__file__).resolve().parent.parent
 FOLDER = pathlib.Path(sys.argv[1]).resolve()
 RADIO = int(sys.argv[3]) if sys.argv[2:3] == ["--android"] else None
+STOCK = sys.argv[4:] == ["--stock"]
 SDK = FOLDER / "cmf-watch-sdk"
 COMPANION = "dev.cmflab.companion"
 STACK, ENOUGH = 8192, 2048    # bytes; at least this much of the stack must never have been used
@@ -139,17 +141,32 @@ def android(watch, test, act=None, *options):
             time.sleep(0.5)
         act()
     running.join()
-    watch.look(f"android-{test.split('#')[-1]}", 0.2)
+    if watch:
+        watch.look(f"android-{test.split('#')[-1]}", 0.2)
     if "\nOK (" not in result[0]:
         print(result[0], *adb("logcat", "-d", "-s", "BleTransport", "WatchService", "AndroidRuntime").splitlines()[-30:], sep="\n")
     expect(f"{test} {' '.join(options[1::3])}", "\nOK (" in result[0], True)
     expect("nothing leaked, nothing crashed", "leaked IntentReceiver" in adb("logcat", "-d") or "FATAL EXCEPTION" in adb("logcat", "-d", "-s", "AndroidRuntime"), False)
 
 
-def use_with_android(watch):
+def install_companion():
     apk = HERE / "phone/app/build/outputs/apk"
     for package in ("debug/app-debug.apk", "androidTest/debug/app-debug-androidTest.apk"):
         expect(f"install {package}", "Success" in adb("install", "-r", str(apk / package)), True)
+
+
+def stock_with_android():
+    install_companion()
+    with harness.Emu("stock", nor=(harness.RUNS / "paired-nor.bin").read_bytes(), hci_port=RADIO) as emulator:
+        emulator.wait_uart("launcher enter", 90)
+        emulator.keep_awake()
+        android(None, "BluetoothTest#leavesAWatchWithTheStockFirmware")
+        emulator.sleep(3)
+        check_log(emulator, boots=1)
+
+
+def use_with_android(watch):
+    install_companion()
     watch.tap("music", 1)
     for digit in simulator.CODE:
         watch.tap(digit)
@@ -210,6 +227,9 @@ def installed():
 
 
 def main():
+    if STOCK:
+        stock_with_android()
+        return
     (FOLDER / "shots").mkdir(exist_ok=True)
     shutil.copy(HERE / "watch/target/cmflab.wp2app", SDK / "target")
     with installed() as (emulator, bluetooth), tempfile.TemporaryDirectory() as folder:
@@ -234,10 +254,14 @@ def main():
         finish(watch, boots=1)
 
 
-def finish(watch, boots):
-    log = watch.emulator.uart()
+def check_log(emulator, boots):
+    log = emulator.uart()
     expect("the watch did not restart by itself", log.count("*** Booting Zephyr"), boots)
     expect("no fatal error", "FATAL" in log, False)
+
+
+def finish(watch, boots):
+    check_log(watch.emulator, boots)
     print(f"most stack used: {STACK - watch.least} of {STACK} bytes")
     expect("enough stack is left", watch.least >= ENOUGH, True)
 

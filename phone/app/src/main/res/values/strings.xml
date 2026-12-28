@@ -10,7 +10,7 @@
     <string name="status_connecting">Waiting for the watch</string>
     <string name="status_linked">Watch in range, CMF Lab not open on it</string>
     <string name="status_open">Connected</string>
-    <string name="status_unsupported">This watch does not run community firmware</string>
+    <string name="status_unsupported">This watch has its original firmware and needs no connection. For Google Maps use “Turns as notifications”.</string>
 
     <string name="permissions_title">Permissions</string>
     <string name="permission_devices">Bluetooth, to talk to the watch, and notifications, to show that the connection is running.</string>

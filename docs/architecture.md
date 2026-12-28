@@ -95,6 +95,9 @@ supported way to keep a Bluetooth connection, at the price of a permanent notifi
 and the timers all run on one thread, so there are no locks and no half-changed sessions. GATT operations wait in a
 queue, because Android drops the second of two that overlap.
 
+A watch with the manufacturer's firmware does not answer as the SDK's does. The companion then closes its connection and
+does not try again until the user starts it: the link belongs to the manufacturer's app.
+
 ### Music comes from media sessions, not from each player's own interface
 
 Every Android player that shows controls on the lock screen publishes a `MediaSession`. Reading those covers Spotify,

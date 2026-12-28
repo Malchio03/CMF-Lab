@@ -8,7 +8,7 @@
     <string name="status_connecting">In attesa dell\'orologio</string>
     <string name="status_linked">Orologio vicino, CMF Lab non è aperta</string>
     <string name="status_open">Collegato</string>
-    <string name="status_unsupported">Questo orologio non ha il firmware della community</string>
+    <string name="status_unsupported">Questo orologio ha il firmware originale: non serve collegarlo. Per Google Maps usa “Svolte come notifiche”.</string>
 
     <string name="permissions_title">Permessi</string>
     <string name="permission_devices">Bluetooth, per parlare con l\'orologio, e notifiche, per mostrare che il collegamento è attivo.</string>

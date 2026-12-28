@@ -1,5 +1,8 @@
 package dev.cmflab.companion
 
+import android.annotation.SuppressLint
+import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothProfile
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -38,6 +41,21 @@ class BluetoothTest : WatchTest() {
         closeNeighbour()
         Thread.sleep(6_000) // longer than the watch waits for an answer
         assertEquals(ConnectionStatus.OPEN, WatchService.connection.value)
+    }
+
+    /** With `--stock`: the link belongs to the manufacturer's app, and there is nothing to say to such a watch. */
+    @SuppressLint("MissingPermission")
+    @Test
+    fun leavesAWatchWithTheStockFirmware() {
+        val bluetooth = context.getSystemService(BluetoothManager::class.java)
+        fun isLinked() = bluetooth.getConnectedDevices(BluetoothProfile.GATT).any { it.address == store.watch }
+        WatchService.startIfWanted(context)
+        waitUntil("the link", 60) { isLinked() }
+        waitFor(ConnectionStatus.UNSUPPORTED, seconds = 60)
+        waitUntil("the end of the link", 15) { !isLinked() }
+        Thread.sleep(6_000) // longer than it takes to connect again after an error
+        assertEquals(false, isLinked())
+        assertEquals(ConnectionStatus.UNSUPPORTED, WatchService.connection.value)
     }
 
     private fun waitFor(status: ConnectionStatus, seconds: Int = 30) =

@@ -107,6 +107,8 @@ Read `README.md`, `docs/architecture.md` and `protocol/README.md` first. This fi
   a turn, car and bike not confirmed). The 26.14 form has no metres left, so it gets no map.
 - `TurnNotifications` runs in `NotificationAccess`, without `WatchService`, which needs a pairing. It must not use
   `CATEGORY_NAVIGATION`: debug builds read their own notifications of that kind as Maps' (`navigators`), in a circle.
+- `BleTransport` leaves a watch with the stock firmware at once and does not try again until a new start (2026-12-28). A failed
+  discovery of the services is another case: it says nothing about the firmware and is tried again.
 - `scripts/e2e-android` decrypts what the phone says and checks its order, because the watch gives nothing back for a
   map.
 - In tests use 127.0.0.1: Android's default loopback address is IPv6.
